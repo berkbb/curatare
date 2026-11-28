@@ -97,25 +97,45 @@ extension AppModel {
         await scanHomebrewStudio()
     }
 
+    /// Homebrew komutu çalıştırılamadıysa veya sıfır dışı kodla bittiyse kullanıcıya gösterilecek kısa ayrıntıyı döndürür.
+    nonisolated static func homebrewFailureDetail(_ results: [ProcessResult]?) -> String? {
+        guard let results else { return "brew" }
+        guard let failed = results.first(where: { $0.exitCode != 0 }) else { return nil }
+        let text = failed.stderr.isEmpty ? failed.stdout : failed.stderr
+        let tail = text.split(whereSeparator: \.isNewline).suffix(3).joined(separator: "\n")
+        return tail.isEmpty ? "exit \(failed.exitCode)" : tail
+    }
+
+    func reportHomebrewFailure(_ detail: String) {
+        activeErrorMessage = LF(.errorHomebrewCommandFailed, detail)
+        log.error(.engine, "Homebrew command failed", detail: detail)
+    }
+
     public func uninstallHomebrewPackage(_ package: HomebrewPackage, zap: Bool = false) async {
         guard homebrewStatus.isInstalled else { return }
         await performCancellableOperation(
             operation: { _ in
                 let scanner = HomebrewScanner()
-                _ = try? await scanner.uninstallPackage(id: package.id, isCask: package.kind == .cask, zap: zap)
+                let result = try? await scanner.uninstallPackage(id: package.id, isCask: package.kind == .cask, zap: zap)
+                let failure = Self.homebrewFailureDetail(result.map { [$0] })
                 async let remainingTask = scanner.scanPackages()
                 async let statusTask = scanner.scan()
                 let (remaining, status) = await (remainingTask, statusTask)
-                return (remaining, status)
+                return (remaining, status, failure)
             },
-            onComplete: { (res: ([HomebrewPackage], HomebrewStatus)) in
+            onComplete: { (res: ([HomebrewPackage], HomebrewStatus, String?)) in
                 self.homebrewPackages = res.0
                 self.homebrewStatus = res.1
+                if self.selectedHomebrewPackageID == package.id,
+                   !self.homebrewPackages.contains(where: { $0.id == package.id }) {
+                    self.selectedHomebrewPackageID = self.homebrewPackages.first?.id
+                }
+                if let failure = res.2 {
+                    self.reportHomebrewFailure(failure)
+                    return
+                }
                 if self.settings.playSoundEffects {
                     AppSoundEffects.playTrashSound()
-                }
-                if self.selectedHomebrewPackageID == package.id {
-                    self.selectedHomebrewPackageID = self.homebrewPackages.first?.id
                 }
                 self.log.info(.uninstall, "Uninstalled Homebrew package: \(package.id)")
             }
@@ -128,49 +148,67 @@ extension AppModel {
         await performCancellableOperation(
             operation: { _ in
                 let scanner = HomebrewScanner()
-                _ = try? await scanner.uninstallPackages(packages: selected, zapCasks: self.homebrewZapCasks)
+                let results = try? await scanner.uninstallPackages(packages: selected, zapCasks: self.homebrewZapCasks)
+                let failure = Self.homebrewFailureDetail(results)
                 async let remainingTask = scanner.scanPackages()
                 async let statusTask = scanner.scan()
                 let (remaining, status) = await (remainingTask, statusTask)
-                return (remaining, status)
+                return (remaining, status, failure)
             },
-            onComplete: { (res: ([HomebrewPackage], HomebrewStatus)) in
+            onComplete: { (res: ([HomebrewPackage], HomebrewStatus, String?)) in
                 self.homebrewPackages = res.0
                 self.homebrewStatus = res.1
+                self.selectedHomebrewPackageID = self.homebrewPackages.first?.id
+                if let failure = res.2 {
+                    self.reportHomebrewFailure(failure)
+                    return
+                }
                 if self.settings.playSoundEffects {
                     AppSoundEffects.playTrashSound()
                 }
-                self.selectedHomebrewPackageID = self.homebrewPackages.first?.id
                 self.log.info(.uninstall, "Uninstalled \(selected.count) selected Homebrew packages")
             }
         )
     }
 
-    public func moveSelectedDevAndAIToDatedTrash() {
+    /// Verilen ekranda görünen ve seçili olan, taşınabilir Dev/YZ öğeleri. Süzgecin gizlediği öğeler dahil edilmez.
+    func devAndAIMoveCandidates(scope: DevAIMoveScope) -> [DatedTrashMoveCandidate] {
         var candidates: [DatedTrashMoveCandidate] = []
-        for repo in repoArtifacts where repo.isSelected && !repo.containsTrackedFiles {
-            candidates.append(DatedTrashMoveCandidate(
-                url: repo.artifactURL,
-                category: "GitHubBuild:\(repo.repoName)",
-                precomputedSize: repo.sizeBytes
-            ))
-        }
-        for ai in aiFootprintItems where ai.isSelected && !ai.isCloudOnly {
-            if let url = ai.url {
+        let ecosystemItems: [LanguageEcosystemItem]
+        switch scope {
+        case .overview:
+            for repo in repoArtifacts where repo.isSelected && !repo.containsTrackedFiles {
                 candidates.append(DatedTrashMoveCandidate(
-                    url: url,
-                    category: "AIFootprint:\(ai.kind.rawValue)",
-                    precomputedSize: ai.sizeBytes
+                    url: repo.artifactURL,
+                    category: "GitHubBuild:\(repo.repoName)",
+                    precomputedSize: repo.sizeBytes
                 ))
             }
+            for ai in aiFootprintItems where ai.isSelected && !ai.isCloudOnly {
+                if let url = ai.url {
+                    candidates.append(DatedTrashMoveCandidate(
+                        url: url,
+                        category: "AIFootprint:\(ai.kind.rawValue)",
+                        precomputedSize: ai.sizeBytes
+                    ))
+                }
+            }
+            ecosystemItems = filteredCleanableEcosystemItems
+        case .ecosystemsList:
+            ecosystemItems = filteredLanguageEcosystemItems
         }
-        for eco in languageEcosystemItems where eco.isSelected && !eco.isSystemProtected {
+        for eco in ecosystemItems where eco.isSelected && !eco.isSystemProtected {
             candidates.append(DatedTrashMoveCandidate(
                 url: eco.url,
                 category: "Ecosystem:\(eco.ecosystem.rawValue):\(eco.toolName)",
                 precomputedSize: eco.sizeBytes
             ))
         }
+        return candidates
+    }
+
+    public func moveSelectedDevAndAIToDatedTrash(scope: DevAIMoveScope = .overview) {
+        let candidates = devAndAIMoveCandidates(scope: scope)
         guard !candidates.isEmpty else { return }
 
         do {
@@ -200,42 +238,46 @@ extension AppModel {
         }
     }
 
-    public func toggleSelectAllDevAndAIOverview() {
-        let selectableRepos = repoArtifacts.indices.filter { !repoArtifacts[$0].containsTrackedFiles }
-        let selectableAIs = aiFootprintItems.indices.filter { !aiFootprintItems[$0].isCloudOnly && aiFootprintItems[$0].url != nil }
-        guard !selectableRepos.isEmpty || !selectableAIs.isEmpty else { return }
+    /// Genel bakışta görünen ve seçilebilen ekosistem önbelleklerinin kimlikleri.
+    private var overviewSelectableEcosystemIDs: Set<LanguageEcosystemItem.ID> {
+        Set(filteredCleanableEcosystemItems.map(\.id))
+    }
 
-        let allSelected = selectableRepos.allSatisfy { repoArtifacts[$0].isSelected }
-            && selectableAIs.allSatisfy { aiFootprintItems[$0].isSelected }
-        let target = !allSelected
-        for i in selectableRepos {
+    public var hasDevAndAIOverviewSelectables: Bool {
+        repoArtifacts.contains { !$0.containsTrackedFiles }
+            || aiFootprintItems.contains { !$0.isCloudOnly && $0.url != nil }
+            || !filteredCleanableEcosystemItems.isEmpty
+    }
+
+    public var isDevAndAIOverviewAllSelected: Bool {
+        repoArtifacts.filter { !$0.containsTrackedFiles }.allSatisfy(\.isSelected)
+            && aiFootprintItems.filter { !$0.isCloudOnly && $0.url != nil }.allSatisfy(\.isSelected)
+            && filteredCleanableEcosystemItems.allSatisfy(\.isSelected)
+    }
+
+    public func toggleSelectAllDevAndAIOverview() {
+        guard hasDevAndAIOverviewSelectables else { return }
+        let target = !isDevAndAIOverviewAllSelected
+        let ecosystemIDs = overviewSelectableEcosystemIDs
+        for i in repoArtifacts.indices where !repoArtifacts[i].containsTrackedFiles {
             repoArtifacts[i].isSelected = target
         }
-        for i in selectableAIs {
+        for i in aiFootprintItems.indices where !aiFootprintItems[i].isCloudOnly && aiFootprintItems[i].url != nil {
             aiFootprintItems[i].isSelected = target
+        }
+        for i in languageEcosystemItems.indices where ecosystemIDs.contains(languageEcosystemItems[i].id) {
+            languageEcosystemItems[i].isSelected = target
         }
     }
 
-    public func requestMoveDevAndAIToDatedTrash() {
-        var count = 0
-        var bytes: Int64 = 0
-        for repo in repoArtifacts where repo.isSelected && !repo.containsTrackedFiles {
-            count += 1
-            bytes = bytes.saturatingAdding(repo.sizeBytes)
-        }
-        for ai in aiFootprintItems where ai.isSelected && !ai.isCloudOnly {
-            count += 1
-            bytes = bytes.saturatingAdding(ai.sizeBytes)
-        }
-        for eco in languageEcosystemItems where eco.isSelected && !eco.isSystemProtected {
-            count += 1
-            bytes = bytes.saturatingAdding(eco.sizeBytes)
-        }
-        guard count > 0 else { return }
+    public func requestMoveDevAndAIToDatedTrash(scope: DevAIMoveScope = .overview) {
+        let candidates = devAndAIMoveCandidates(scope: scope)
+        guard !candidates.isEmpty else { return }
         if settings.confirmBeforeTrashMove {
-            pendingTrashConfirmation = .devAI(count: count, bytes: bytes)
+            let bytes = candidates.compactMap(\.precomputedSize).saturatingSum()
+            pendingTrashConfirmation = .devAI(count: candidates.count, bytes: bytes, scope: scope)
         } else {
-            moveSelectedDevAndAIToDatedTrash()
+            moveSelectedDevAndAIToDatedTrash(scope: scope)
         }
     }
 
@@ -247,8 +289,8 @@ extension AppModel {
             moveSelectedAuditFindingsToDatedTrash()
         case .uninstall:
             uninstallSelectedBundleToDatedTrash()
-        case .devAI:
-            moveSelectedDevAndAIToDatedTrash()
+        case .devAI(_, _, let scope):
+            moveSelectedDevAndAIToDatedTrash(scope: scope)
         case .duplicateDownloads:
             moveSelectedDuplicatesToDatedTrash()
         }
@@ -264,7 +306,7 @@ extension AppModel {
             return LF(.confirmTrashMessage, Int64(count), DiskSpace.formatBytes(bytes))
         case .uninstall(let bundle, let count, let bytes):
             return LF(.confirmUninstallMessage, bundle.name, Int64(count), DiskSpace.formatBytes(bytes))
-        case .devAI(let count, let bytes), .duplicateDownloads(let count, let bytes):
+        case .devAI(let count, let bytes, _), .duplicateDownloads(let count, let bytes):
             return LF(.confirmTrashMessage, Int64(count), DiskSpace.formatBytes(bytes))
         }
     }

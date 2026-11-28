@@ -132,10 +132,6 @@ extension AppModel {
         }
     }
 
-    public func inspectCacheSubdirectories(for item: LanguageEcosystemItem) -> [CacheSubdirectoryInfo] {
-        ExtendedScanners.inspectCacheSubdirectories(at: item.url)
-    }
-
     public func moveSingleEcosystemItemToDatedTrash(_ item: LanguageEcosystemItem) {
         guard !item.isSystemProtected else { return }
         let candidate = DatedTrashMoveCandidate(

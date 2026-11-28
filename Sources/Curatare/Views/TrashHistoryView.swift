@@ -29,12 +29,13 @@ public struct TrashHistoryView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                HSplitView {
+                HStack(spacing: 0) {
                     masterBatchesPane
-                        .frame(minWidth: 320, idealWidth: model.settings.trashMasterPaneWidth, maxWidth: 460)
+                        .frame(width: MasterPaneDivider.clamped(model.settings.trashMasterPaneWidth, to: 320...460))
                         .padding(.trailing, 3)
+                    MasterPaneDivider(width: $model.settings.trashMasterPaneWidth, range: 320...460, defaultWidth: 380)
                     detailInspectionPane
-                        .frame(minWidth: 400, idealWidth: 540, maxWidth: .infinity)
+                        .frame(minWidth: 400, maxWidth: .infinity)
                         .padding(.leading, 3)
                 }
                 .padding(.vertical, 4)

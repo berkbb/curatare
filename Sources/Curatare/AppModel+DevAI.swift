@@ -51,11 +51,16 @@ extension AppModel {
         await performCancellableOperation(
             operation: { _ in
                 let scanner = HomebrewScanner()
-                _ = try? await scanner.executeCleanup(pruneAll: pruneAll, scrub: scrub)
-                return await scanner.scan()
+                let result = try? await scanner.executeCleanup(pruneAll: pruneAll, scrub: scrub)
+                let failure = Self.homebrewFailureDetail(result.map { [$0] })
+                return (await scanner.scan(), failure)
             },
-            onComplete: { (status: HomebrewStatus) in
-                self.homebrewStatus = status
+            onComplete: { (res: (HomebrewStatus, String?)) in
+                self.homebrewStatus = res.0
+                if let failure = res.1 {
+                    self.reportHomebrewFailure(failure)
+                    return
+                }
                 if self.settings.playSoundEffects {
                     AppSoundEffects.playTrashSound()
                 }
@@ -69,11 +74,16 @@ extension AppModel {
         await performCancellableOperation(
             operation: { _ in
                 let scanner = HomebrewScanner()
-                _ = try? await scanner.executeAutoremove()
-                return await scanner.scan()
+                let result = try? await scanner.executeAutoremove()
+                let failure = Self.homebrewFailureDetail(result.map { [$0] })
+                return (await scanner.scan(), failure)
             },
-            onComplete: { (status: HomebrewStatus) in
-                self.homebrewStatus = status
+            onComplete: { (res: (HomebrewStatus, String?)) in
+                self.homebrewStatus = res.0
+                if let failure = res.1 {
+                    self.reportHomebrewFailure(failure)
+                    return
+                }
                 if self.settings.playSoundEffects {
                     AppSoundEffects.playTrashSound()
                 }
@@ -87,11 +97,16 @@ extension AppModel {
         await performCancellableOperation(
             operation: { _ in
                 let scanner = HomebrewScanner()
-                _ = try? await scanner.executeServicesCleanup()
-                return await scanner.scan()
+                let result = try? await scanner.executeServicesCleanup()
+                let failure = Self.homebrewFailureDetail(result.map { [$0] })
+                return (await scanner.scan(), failure)
             },
-            onComplete: { (status: HomebrewStatus) in
-                self.homebrewStatus = status
+            onComplete: { (res: (HomebrewStatus, String?)) in
+                self.homebrewStatus = res.0
+                if let failure = res.1 {
+                    self.reportHomebrewFailure(failure)
+                    return
+                }
                 if self.settings.playSoundEffects {
                     AppSoundEffects.playTrashSound()
                 }

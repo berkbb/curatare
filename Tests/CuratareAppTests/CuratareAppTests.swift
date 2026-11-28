@@ -68,6 +68,66 @@ struct CuratareAppTests {
         #expect(settings.allowUninstallingProtectedApps == false)
     }
 
+    @Test("Uninstaller rejects a plain folder, and shortcuts do not cancel a blocking operation")
+    func uninstallerRejectsPlainFolderAndShortcutsRespectBusy() throws {
+        let (defaults, cleanup) = TestDefaults.make()
+        defer { cleanup() }
+        let model = AppModel(settings: AppSettings(defaults: defaults), log: AppLog(directory: nil), startBackgroundWatchers: false)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("curatare-plain-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        model.selectedSection = .home
+        model.handleDroppedURLs([folder])
+        #expect(model.inspectingBundle == nil)
+        #expect(model.installedBundles.isEmpty)
+        #expect(model.selectedSection == .home)
+        #expect(model.toastMessage == model.LF(.errorNotABundle, folder.lastPathComponent))
+
+        // Engelleyici (tam ekran) bir işlem sürerken kısayol bölüm değiştirmez ve yeni tarama başlatmaz.
+        model.isBusy = true
+        model.isBusyInline = false
+        model.performShortcut(.trashHistory)
+        #expect(model.selectedSection == .home)
+        model.isBusy = false
+        model.performShortcut(.trashHistory)
+        #expect(model.selectedSection == .trashHistory)
+    }
+
+    @Test("Dev & AI move takes only the selected items the current screen shows")
+    func devAIMoveScopeFollowsVisibleItems() {
+        let (defaults, cleanup) = TestDefaults.make()
+        defer { cleanup() }
+        let model = AppModel(settings: AppSettings(defaults: defaults), log: AppLog(directory: nil), startBackgroundWatchers: false)
+
+        func eco(_ id: String, _ ecosystem: LanguageEcosystemItem.Ecosystem) -> LanguageEcosystemItem {
+            LanguageEcosystemItem(
+                id: id, ecosystem: ecosystem, toolName: id, path: "/tmp/eco/\(id)", url: URL(fileURLWithPath: "/tmp/eco/\(id)"),
+                sizeBytes: 1000, explanation: "", isSystemProtected: false, isSelected: true
+            )
+        }
+        model.languageEcosystemItems = [eco("pip", .python), eco("cargo", .rust)]
+        model.repoArtifacts = [RepoBuildArtifact(
+            repoName: "Repo", repoURL: URL(fileURLWithPath: "/tmp/repo"), artifactURL: URL(fileURLWithPath: "/tmp/repo/build"),
+            relativePath: "build", sizeBytes: 2000, containsTrackedFiles: false, isSelected: true
+        )]
+
+        // Süzgeç yokken genel bakış her şeyi, ekosistem listesi yalnızca önbellekleri taşır.
+        #expect(model.devAndAIMoveCandidates(scope: .overview).count == 3)
+        #expect(model.devAndAIMoveCandidates(scope: .ecosystemsList).map(\.url.lastPathComponent).sorted() == ["cargo", "pip"])
+
+        // Genel bakışta Python süzgeci: gizlenen (seçili) Rust önbelleği taşınmaz.
+        model.selectedEcosystemFilter = .python
+        #expect(model.devAndAIMoveCandidates(scope: .overview).map(\.url.lastPathComponent).sorted() == ["build", "pip"])
+
+        // "Tümünün seçimini kaldır" görünen ekosistem öğelerini de kapsar, gizlenene dokunmaz.
+        #expect(model.isDevAndAIOverviewAllSelected)
+        model.toggleSelectAllDevAndAIOverview()
+        #expect(model.devAndAIMoveCandidates(scope: .overview).isEmpty)
+        #expect(model.languageEcosystemItems.first(where: { $0.id == "cargo" })?.isSelected == true)
+    }
+
     @Test("Uninstaller: mode switching and protected apps filtering")
     func uninstallerModesAndProtectionFiltering() {
         let (defaults, cleanup) = TestDefaults.make()
@@ -337,6 +397,7 @@ struct CuratareAppTests {
             settings.selectedUninstallerKind = .plugin
             settings.masterPaneWidth = 410.0
             settings.trashMasterPaneWidth = 430.0
+            settings.devMasterPaneWidth = 440.0
         }
 
         // Instance 2: UserDefaults'tan yeniden oku ve doğrula
@@ -352,6 +413,7 @@ struct CuratareAppTests {
             #expect(settings.selectedUninstallerKind == .plugin)
             #expect(settings.masterPaneWidth == 410.0)
             #expect(settings.trashMasterPaneWidth == 430.0)
+            #expect(settings.devMasterPaneWidth == 440.0)
 
             // Sıfırla ve varsayılanları doğrula
             settings.resetToDefaults()
@@ -365,6 +427,7 @@ struct CuratareAppTests {
             #expect(settings.selectedUninstallerKind == .application)
             #expect(settings.masterPaneWidth == 360.0)
             #expect(settings.trashMasterPaneWidth == 380.0)
+            #expect(settings.devMasterPaneWidth == 380.0)
         }
     }
 

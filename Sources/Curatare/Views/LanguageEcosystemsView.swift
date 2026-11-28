@@ -15,12 +15,13 @@ public struct LanguageEcosystemsMasterDetailView: View {
     }
 
     public var body: some View {
-        HSplitView {
+        HStack(spacing: 0) {
             masterListPane
-                .frame(minWidth: 320, idealWidth: 380, maxWidth: 460)
+                .frame(width: MasterPaneDivider.clamped(model.settings.devMasterPaneWidth, to: 320...460))
                 .padding(.trailing, 3)
+            MasterPaneDivider(width: $model.settings.devMasterPaneWidth, range: 320...460, defaultWidth: 380)
             detailInspectionPane
-                .frame(minWidth: 380, idealWidth: 500, maxWidth: .infinity)
+                .frame(minWidth: 380, maxWidth: .infinity)
                 .padding(.leading, 3)
         }
         .padding(.vertical, 4)
@@ -34,7 +35,7 @@ public struct LanguageEcosystemsMasterDetailView: View {
                 model.LF(.ecosystemsMoveSelectedButton, model.selectedCleanableEcosystemItemsCount),
                 role: .destructive
             ) {
-                model.requestMoveDevAndAIToDatedTrash()
+                model.requestMoveDevAndAIToDatedTrash(scope: .ecosystemsList)
             }
             Button(model.L(.buttonCancel), role: .cancel) {}
         } message: {
@@ -521,45 +522,7 @@ public struct LanguageEcosystemsMasterDetailView: View {
     }
 
     private func subdirectoriesSection(_ item: LanguageEcosystemItem) -> some View {
-        let subdirs = model.inspectCacheSubdirectories(for: item)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(model.L(.ecosystemsContentsTitle))
-                    .font(.headline)
-                Spacer()
-                Text("\(subdirs.count)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .background(Color.secondary.opacity(0.12), in: Capsule())
-            }
-
-            if subdirs.isEmpty {
-                Text(item.isSystemProtected ? "Sistem ikilisi (tek dosya)" : "Alt dizin bulunamadı")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            } else {
-                VStack(spacing: 6) {
-                    ForEach(subdirs) { sub in
-                        HStack {
-                            Image(systemName: sub.isDirectory ? "folder.fill" : "doc.fill")
-                                .font(.caption)
-                                .foregroundStyle(sub.isDirectory ? .blue : .secondary)
-                            Text(sub.name)
-                                .font(.callout.monospaced())
-                            Spacer()
-                            Text(DiskSpace.formatBytes(sub.sizeBytes))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-                .padding(10)
-                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-            }
-        }
+        CacheSubdirectoriesSection(model: model, item: item)
     }
 
     private func footerActionSection(_ item: LanguageEcosystemItem) -> some View {
@@ -644,6 +607,64 @@ public struct LanguageEcosystemsMasterDetailView: View {
         case .otherEcosystem:
             Image(systemName: "shippingbox.fill")
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Seçili önbelleğin alt dizin boyutlarını gösterir. Boyutlar gövde her çizildiğinde değil, seçim değiştiğinde
+/// bir kez ve arka planda ölçülür (büyük önbelleklerde ana iş parçacığını kilitlememek için).
+private struct CacheSubdirectoriesSection: View {
+    let model: AppModel
+    let item: LanguageEcosystemItem
+    @State private var subdirs: [CacheSubdirectoryInfo] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(model.L(.ecosystemsContentsTitle))
+                    .font(.headline)
+                Spacer()
+                Text("\(subdirs.count)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Color.secondary.opacity(0.12), in: Capsule())
+            }
+
+            if subdirs.isEmpty {
+                Text(model.L(item.isSystemProtected ? .ecosystemsSingleSystemBinary : .ecosystemsNoSubdirectories))
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(subdirs) { sub in
+                        HStack {
+                            Image(systemName: sub.isDirectory ? "folder.fill" : "doc.fill")
+                                .font(.caption)
+                                .foregroundStyle(sub.isDirectory ? .blue : .secondary)
+                            Text(sub.name)
+                                .font(.callout.monospaced())
+                            Spacer()
+                            Text(DiskSpace.formatBytes(sub.sizeBytes))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                .padding(10)
+                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .task(id: item.id) {
+            subdirs = []
+            let url = item.url
+            let measured = await Task.detached(priority: .userInitiated) {
+                ExtendedScanners.inspectCacheSubdirectories(at: url)
+            }.value
+            guard !Task.isCancelled else { return }
+            subdirs = measured
         }
     }
 }

@@ -69,43 +69,32 @@ struct DockProgressTests {
         #expect(tile.displayCount == 5)
     }
 
-    @Test("DockTileView renders visible green progress bar pixels when active")
-    func pixelRendering() {
+    @Test("DockTileView draws the progress bar only while active")
+    func pixelRendering() throws {
         let size = NSSize(width: 128, height: 128)
         let view = DockTileView(frame: NSRect(origin: .zero, size: size))
+
+        // Her çizim temiz bir bitmap'e yapılır (`cacheDisplay` hedefi temizlemez).
+        func render() throws -> [UInt8] {
+            let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let data = try #require(rep.bitmapData)
+            return Array(UnsafeBufferPointer(start: data, count: rep.bytesPerRow * rep.pixelsHigh))
+        }
+
+        // Çubuk, simgenin üstüne çizilir ve simge ortama göre değişir (test çalıştırıcısının varsayılan simgesi
+        // yeşil içerir ve yalnızca başka bir test `NSApp`'i oluşturduysa çizilir). Bu yüzden renk saymak yerine
+        // çubuksuz çizimle bayt bayt karşılaştırılır.
+        view.state = DockTileState(showsBar: false, percent: nil)
+        let hidden = try render()
+
         view.state = DockTileState(showsBar: true, percent: 60)
-
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-            Issue.record("bitmapImageRepForCachingDisplay returned nil")
-            return
-        }
-        view.cacheDisplay(in: view.bounds, to: rep)
-
-        var greenPixels = 0
-        for y in 0..<rep.pixelsHigh {
-            for x in 0..<rep.pixelsWide {
-                if let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
-                   color.alphaComponent > 0.2,
-                   color.greenComponent > color.redComponent + 0.15 {
-                    greenPixels += 1
-                }
-            }
-        }
-        #expect(greenPixels > 100)
+        let shown = try render()
+        #expect(shown.count == hidden.count)
+        #expect(zip(shown, hidden).count(where: { $0 != $1 }) > 400)
 
         view.state = DockTileState(showsBar: false, percent: nil)
-        view.cacheDisplay(in: view.bounds, to: rep)
-        var residualGreen = 0
-        for y in 0..<rep.pixelsHigh {
-            for x in 0..<rep.pixelsWide {
-                if let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
-                   color.alphaComponent > 0.2,
-                   color.greenComponent > color.redComponent + 0.15 {
-                    residualGreen += 1
-                }
-            }
-        }
-        #expect(residualGreen == 0)
+        #expect(try render() == hidden)
     }
 
     @Test("Heavy operations show Dock bar immediately and clear on completion")

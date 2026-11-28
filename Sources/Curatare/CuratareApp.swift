@@ -25,6 +25,7 @@ struct CuratareApp: App {
                 .onAppear {
                     appDelegate.model = model
                     NSApp.servicesProvider = FinderService(model: model)
+                    MainWindowPresenter.openMainWindow = { openWindow(id: WindowID.main) }
                     NSApp.appearance = model.settings.appearance.nsAppearance
                     model.windowDidAppear()
                 }
@@ -226,7 +227,17 @@ private struct MenuBarQuickPanel: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var model: AppModel?
+    var model: AppModel? {
+        didSet {
+            guard let model, !pendingURLs.isEmpty else { return }
+            let urls = pendingURLs
+            pendingURLs = []
+            model.handleDroppedURLs(urls)
+        }
+    }
+
+    /// Uygulama "Birlikte Aç" ile başlatıldığında, ana pencere görünmeden önce gelen paketler.
+    private var pendingURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ChildProcessGuard.install()
@@ -257,6 +268,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        model?.handleDroppedURLs(urls)
+        MainWindowPresenter.bringToFront()
+        guard let model else {
+            pendingURLs = urls
+            return
+        }
+        model.handleDroppedURLs(urls)
     }
 }

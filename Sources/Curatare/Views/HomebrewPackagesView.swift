@@ -227,12 +227,13 @@ public struct HomebrewPackagesMasterDetailView: View {
     }
 
     public var body: some View {
-        HSplitView {
+        HStack(spacing: 0) {
             masterListPane
-                .frame(minWidth: 320, idealWidth: 380, maxWidth: 460)
+                .frame(width: MasterPaneDivider.clamped(model.settings.devMasterPaneWidth, to: 320...460))
                 .padding(.trailing, 3)
+            MasterPaneDivider(width: $model.settings.devMasterPaneWidth, range: 320...460, defaultWidth: 380)
             detailInspectionPane
-                .frame(minWidth: 380, idealWidth: 500, maxWidth: .infinity)
+                .frame(minWidth: 380, maxWidth: .infinity)
                 .padding(.leading, 3)
         }
         .padding(.vertical, 4)

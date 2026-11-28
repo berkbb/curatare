@@ -65,6 +65,7 @@ public struct ContentView: View {
         // Kullanıcı Sistem Ayarları'ndan dönünce izin şeridi kendiliğinden güncellenir.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshPermissionStatus()
+            model.refreshRunningStates()
         }
         .confirmationDialog(
             model.L(.confirmTrashTitle),

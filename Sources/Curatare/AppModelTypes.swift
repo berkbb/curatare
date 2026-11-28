@@ -69,8 +69,16 @@ public enum AppUpdateUIState: Sendable, Equatable {
 public enum PendingTrashConfirmation: Sendable, Equatable {
     case auditFindings(count: Int, bytes: Int64)
     case uninstall(bundle: InstalledBundle, count: Int, bytes: Int64)
-    case devAI(count: Int, bytes: Int64)
+    case devAI(count: Int, bytes: Int64, scope: DevAIMoveScope)
     case duplicateDownloads(count: Int, bytes: Int64)
+}
+
+/// "Seçilenleri taşı" eyleminin hangi ekrandan geldiği: yalnızca o ekranda görünen seçili öğeler taşınır.
+public enum DevAIMoveScope: Sendable, Equatable {
+    /// Genel bakış: depo çıktıları, YZ izleri ve ekosistem süzgecinden geçen önbellekler.
+    case overview
+    /// Dil Ekosistemleri listesi: yalnızca sekme, süzgeç ve aramadan geçen önbellekler.
+    case ecosystemsList
 }
 
 public enum DevAISubTab: String, CaseIterable, Sendable {

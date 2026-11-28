@@ -64,7 +64,12 @@ extension AppModel {
 
         inspectionTask?.cancel()
         let uninstaller = appUninstaller
+        // Kurulu diğer uygulamalar kurallara verilir ki ortak gruplar (Office, Google, VMware, Parallels yardımcıları)
+        // tek bir uygulama kaldırılırken ilişkili dosya listesine girmesin. Hedefin kendisi hariç tutulur.
+        let others = installedBundles.filter { $0.id != bundle.id }
         let protection = ProtectionRules(
+            installedBundleIDs: Set(others.map(\.bundleID)),
+            installedAppNames: Set(others.map(\.name)),
             userWhitelistPatterns: settings.customWhitelistPaths,
             allowUninstallingProtectedApps: settings.allowUninstallingProtectedApps
         ).localized(to: settings.resolvedLanguageCode)
@@ -97,8 +102,17 @@ extension AppModel {
         associatedFiles = []
     }
 
+    /// Kaldırıcıya bırakılabilen paket türleri; düz klasör ve dosyalar "eklenti" sayılmaz.
+    static let uninstallableBundleExtensions: Set<String> = [
+        "app", "wdgt", "appex", "prefpane", "qlgenerator", "plugin", "saver", "mdimporter", "component",
+    ]
+
     public func handleDroppedURLs(_ urls: [URL]) {
         guard let first = urls.first else { return }
+        guard Self.uninstallableBundleExtensions.contains(first.pathExtension.lowercased()) else {
+            showToast(LF(.errorNotABundle, first.lastPathComponent))
+            return
+        }
         selectedSection = .uninstaller
         let protection = ProtectionRules(
             userWhitelistPatterns: settings.customWhitelistPaths,
@@ -106,7 +120,16 @@ extension AppModel {
         ).localized(to: settings.resolvedLanguageCode)
         let ext = first.pathExtension.lowercased()
         let kind: BundleKind = (ext == "wdgt" || ext == "appex") ? .widget : (ext == "app" ? .application : .plugin)
-        guard let inspected = appUninstaller.inspectBundle(at: first, kind: kind, protectionRules: protection) else { return }
+        // Paket boyutu burada (ana iş parçacığında) hesaplanmaz; ilişkili dosya keşfi arka planda ölçer.
+        guard let inspected = appUninstaller.inspectBundle(
+            at: first,
+            kind: kind,
+            protectionRules: protection,
+            computeSize: false
+        ) else {
+            showToast(LF(.errorNotABundle, first.lastPathComponent))
+            return
+        }
         if !installedBundles.contains(where: { $0.id == inspected.id }) {
             installedBundles.insert(inspected, at: 0)
             lastDroppedBundleID = inspected.id
@@ -135,6 +158,7 @@ extension AppModel {
     }
 
     public func uninstallSelectedBundleToDatedTrash() {
+        refreshRunningStates()
         guard let bundle = inspectingBundle ?? selectedBundle, !bundle.isProtected else { return }
         if settings.protectRunningApps && bundle.isRunning {
             presentError(DatedTrashError.processRunning(name: bundle.name, path: bundle.url.path))
@@ -168,6 +192,28 @@ extension AppModel {
         }
     }
 
+    /// Listelenen paketlerin "çalışıyor" durumunu tek bir süreç anlık görüntüsüyle yeniler. Uygulama Curatare
+    /// dışında kapatıldığında kaldırma düğmesinin kilitli kalmaması için pencere öne geldiğinde çağrılır.
+    public func refreshRunningStates() {
+        guard !installedBundles.isEmpty || inspectingBundle != nil else { return }
+        let snapshot = ProtectionRules.RunningProcessSnapshot()
+        func isRunning(_ bundle: InstalledBundle) -> Bool {
+            snapshot.isRunning(bundleID: bundle.bundleID, processName: bundle.name, executablePath: bundle.url.path)
+        }
+        for i in installedBundles.indices {
+            let running = isRunning(installedBundles[i])
+            if installedBundles[i].isRunning != running {
+                installedBundles[i].isRunning = running
+            }
+        }
+        if let inspecting = inspectingBundle {
+            let running = isRunning(inspecting)
+            if inspecting.isRunning != running {
+                inspectingBundle?.isRunning = running
+            }
+        }
+    }
+
     public func quitRunningApp(_ bundle: InstalledBundle) {
         if let app = NSWorkspace.shared.runningApplications.first(where: {
             ($0.bundleIdentifier?.caseInsensitiveCompare(bundle.bundleID) == .orderedSame) ||
@@ -176,7 +222,10 @@ extension AppModel {
             app.terminate()
             showToast(LF(.toastAppTerminated, bundle.name))
             Task {
-                try? await Task.sleep(nanoseconds: 600_000_000)
+                // Uygulamanın gerçekten kapanması beklenir (en çok 5 sn); sabit bir gecikme yavaş kapanışta eski durumu bırakırdı.
+                for _ in 0..<25 where !app.isTerminated {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
                 await scanUninstallerBundles()
             }
         }

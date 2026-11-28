@@ -364,6 +364,8 @@ public final class AppModel {
     }
 
     public func performShortcut(_ action: ShortcutAction) {
+        // Tam ekran (engelleyici) bir işlem sürerken yeni tarama başlatmak onu sessizce iptal ederdi.
+        guard !(isBusy && !isBusyInline) else { return }
         switch action {
         case .scanAudit:
             selectedSection = .libraryAudit

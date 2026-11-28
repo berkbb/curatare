@@ -9,9 +9,7 @@ public struct UninstallerView: View {
 
     @State private var isDropTargeted = false
 
-    @State private var masterWidth: CGFloat = 320
-
-    @State private var isDraggingDivider = false
+    private static let masterWidthRange: ClosedRange<Double> = 240...620
 
     public init(model: AppModel) {
         self.model = model
@@ -64,7 +62,7 @@ public struct UninstallerView: View {
             }
             .padding(.top, 4)
             .padding(.bottom, 6)
-            .frame(width: masterWidth)
+            .frame(width: MasterPaneDivider.clamped(model.settings.masterPaneWidth, to: Self.masterWidthRange))
             .frame(maxHeight: .infinity)
             .background(Color(nsColor: .controlBackgroundColor).opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
             .overlay {
@@ -74,44 +72,7 @@ public struct UninstallerView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
 
             // RESIZABLE DIVIDER (Master-Detail Boyutlandırma Çubuğu)
-            ZStack {
-                Rectangle()
-                    .fill(Color(nsColor: .separatorColor).opacity(0.65))
-                    .frame(width: 1)
-
-                Rectangle()
-                    .fill(isDraggingDivider ? Color.accentColor : Color.clear)
-                    .frame(width: 3)
-
-                Capsule()
-                    .fill(isDraggingDivider ? Color.accentColor : Color.secondary.opacity(0.35))
-                    .frame(width: 4, height: 36)
-            }
-            .frame(width: 9)
-            .contentShape(Rectangle())
-            .onHover { inside in
-                if inside {
-                    NSCursor.resizeLeftRight.push()
-                } else {
-                    NSCursor.pop()
-                }
-            }
-            .gesture(
-                DragGesture(minimumDistance: 1)
-                    .onChanged { value in
-                        isDraggingDivider = true
-                        let newWidth = masterWidth + value.translation.width
-                        masterWidth = min(max(newWidth, 240), 620)
-                    }
-                    .onEnded { _ in
-                        isDraggingDivider = false
-                    }
-            )
-            .onTapGesture(count: 2) {
-                withAnimation(.smooth(duration: 0.2)) {
-                    masterWidth = 320
-                }
-            }
+            MasterPaneDivider(width: $model.settings.masterPaneWidth, range: Self.masterWidthRange, defaultWidth: 360)
 
             // SAĞ PANEL: Seçilen Uygulama ve İlişkili Dosyalar
             VStack(alignment: .leading, spacing: 12) {

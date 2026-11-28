@@ -91,6 +91,10 @@ extension AppModel {
             activeErrorMessage = LF(.errorProtectedTarget, path, reason)
         case DatedTrashError.processRunning(let name, let path):
             activeErrorMessage = LF(.errorProcessRunning, name, path)
+        case DatedTrashError.moveFailed(let path, let reason):
+            activeErrorMessage = LF(.errorMoveFailed, path, reason)
+        case DatedTrashError.batchNotFound:
+            activeErrorMessage = L(.errorBatchNotFound)
         default:
             activeErrorMessage = error.localizedDescription
         }

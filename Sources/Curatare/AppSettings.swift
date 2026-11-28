@@ -369,10 +369,6 @@ public final class AppSettings {
         }
     }
 
-    public var sandboxEngine: Bool {
-        didSet { defaults.set(sandboxEngine, forKey: Keys.sandboxEngine) }
-    }
-
     public var checkUpdatesAtLaunch: Bool {
         didSet { defaults.set(checkUpdatesAtLaunch, forKey: Keys.checkUpdatesAtLaunch) }
     }
@@ -446,6 +442,11 @@ public final class AppSettings {
         didSet { defaults.set(trashMasterPaneWidth, forKey: Keys.trashMasterPaneWidth) }
     }
 
+    /// Homebrew ve dil ekosistemi listelerinin ortak ana panel genişliği.
+    public var devMasterPaneWidth: Double {
+        didSet { defaults.set(devMasterPaneWidth, forKey: Keys.devMasterPaneWidth) }
+    }
+
     private enum Keys {
         static let language = "curatare.language"
         static let appearance = "curatare.appearance"
@@ -458,7 +459,6 @@ public final class AppSettings {
         static let playSoundEffects = "curatare.playSoundEffects"
         static let showMenuBarIcon = "curatare.showMenuBarIcon"
         static let showDockProgress = "curatare.showDockProgress"
-        static let sandboxEngine = "curatare.sandboxEngine"
         static let checkUpdatesAtLaunch = "curatare.checkUpdatesAtLaunch"
         static let updateConsentAsked = "curatare.updateConsentAsked"
         static let customEnginePath = "curatare.customEnginePath"
@@ -476,6 +476,7 @@ public final class AppSettings {
         static let lastSystemCenterTab = "curatare.ui.lastSystemCenterTab"
         static let masterPaneWidth = "curatare.ui.masterPaneWidth"
         static let trashMasterPaneWidth = "curatare.ui.trashMasterPaneWidth"
+        static let devMasterPaneWidth = "curatare.ui.devMasterPaneWidth"
     }
 
     public init(defaults: UserDefaults = .standard, strings: StringTable = StringTable()) {
@@ -494,7 +495,6 @@ public final class AppSettings {
         self.playSoundEffects = defaults.object(forKey: Keys.playSoundEffects) as? Bool ?? true
         self.showMenuBarIcon = defaults.object(forKey: Keys.showMenuBarIcon) as? Bool ?? true
         self.showDockProgress = defaults.object(forKey: Keys.showDockProgress) as? Bool ?? true
-        self.sandboxEngine = defaults.object(forKey: Keys.sandboxEngine) as? Bool ?? true
         self.checkUpdatesAtLaunch = defaults.object(forKey: Keys.checkUpdatesAtLaunch) as? Bool ?? false
         self.updateConsentAsked = defaults.object(forKey: Keys.updateConsentAsked) as? Bool ?? false
         self.customEnginePath = defaults.string(forKey: Keys.customEnginePath) ?? ""
@@ -514,6 +514,8 @@ public final class AppSettings {
         self.masterPaneWidth = mw > 100 ? mw : 360.0
         let tmw = defaults.double(forKey: Keys.trashMasterPaneWidth)
         self.trashMasterPaneWidth = tmw > 100 ? tmw : 380.0
+        let dmw = defaults.double(forKey: Keys.devMasterPaneWidth)
+        self.devMasterPaneWidth = dmw > 100 ? dmw : 380.0
 
         var loadedShortcuts: [ShortcutAction: KeyboardShortcutData] = [:]
         if let data = defaults.data(forKey: Keys.shortcuts),
@@ -585,7 +587,6 @@ public final class AppSettings {
         playSoundEffects = true
         showMenuBarIcon = true
         showDockProgress = true
-        sandboxEngine = true
         checkUpdatesAtLaunch = false
         updateConsentAsked = false
         customEnginePath = ""
@@ -602,6 +603,7 @@ public final class AppSettings {
         lastSystemCenterTab = .hardware
         masterPaneWidth = 360.0
         trashMasterPaneWidth = 380.0
+        devMasterPaneWidth = 380.0
         resetShortcuts()
     }
 }

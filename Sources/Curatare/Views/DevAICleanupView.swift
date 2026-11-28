@@ -280,12 +280,8 @@ public struct DevAICleanupView: View {
 
             if model.devAISubTab == .overview {
                 HStack {
-                    let hasSelectables = model.repoArtifacts.contains(where: { !$0.containsTrackedFiles })
-                        || model.aiFootprintItems.contains(where: { !$0.isCloudOnly && $0.url != nil })
-                    if hasSelectables {
-                        let allSelected = model.repoArtifacts.filter({ !$0.containsTrackedFiles }).allSatisfy(\.isSelected)
-                            && model.aiFootprintItems.filter({ !$0.isCloudOnly && $0.url != nil }).allSatisfy(\.isSelected)
-                        Button(allSelected ? model.L(.buttonDeselectAll) : model.L(.buttonSelectAll)) {
+                    if model.hasDevAndAIOverviewSelectables {
+                        Button(model.isDevAndAIOverviewAllSelected ? model.L(.buttonDeselectAll) : model.L(.buttonSelectAll)) {
                             model.toggleSelectAllDevAndAIOverview()
                         }
                         .buttonStyle(.glass)

@@ -20,7 +20,28 @@ public final class FinderService: NSObject {
               !urls.isEmpty else {
             return
         }
-        NSApp.activate(ignoringOtherApps: true)
+        MainWindowPresenter.bringToFront()
         model.handleDroppedURLs(urls)
+    }
+}
+
+/// Ana pencereyi başka bir uygulama (ör. Finder) öndeyken de öne getirir.
+@MainActor
+enum MainWindowPresenter {
+    /// Ana pencere kapatılmışsa yeniden açmak için SwiftUI `openWindow` eylemi (`CuratareApp` tarafından atanır).
+    static var openMainWindow: (() -> Void)?
+
+    static func bringToFront() {
+        openMainWindow?()
+        NSApp.activate(ignoringOtherApps: true)
+        // Hizmet çağrısında Finder etkin kalır ve macOS etkinleştirme isteğini yok sayabilir;
+        // bu yüzden pencere ayrıca sıralamada zorla öne alınır.
+        for window in NSApp.windows where window.identifier?.rawValue.hasPrefix(WindowID.main) == true {
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+        }
     }
 }
