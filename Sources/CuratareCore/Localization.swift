@@ -161,7 +161,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case ecosystemsEmptyTitle, ecosystemsEmptySubtitle
     case ecosystemsMoveSelectedButton, ecosystemsMoveSingleButton
     case ecosystemsProtectedNotice, ecosystemsCleanableNotice
-    case ecosystemsContentsTitle
+    case ecosystemsContentsTitle, ecosystemsSingleSystemBinary, ecosystemsNoSubdirectories
     case ecosystemsConfirmMoveTitle, ecosystemsConfirmMoveMessage
     case ecosystemsOpenManagerButton
 
@@ -306,6 +306,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case protReasonSystemOrOSCorePath, protReasonCredentialOrKeychainDirectory, protReasonWhitelisted, protReasonProtectedAIVMState, protReasonCuratareSiblingApplication, protReasonAppleSystemService
     case protReasonAppleSystemPrefix, protReasonAppleSystemDaemon, protReasonSharedFramework, protReasonInstall4jRuntimeUsedByAn, protReasonSharedGoogleGroupWhileGoogle, protReasonSharedMicrosoftGroupWhileMicrosoft
     case protReasonVMwareHelperProtectedWhileVMware, protReasonParallelsHelperProtectedWhileParallels, protReasonSharedDeveloperToolchainCache, protReasonProtectedGradleModules2Android, protReasonActiveGradleVersion
+    case auditExpRetiredPersonalProject, auditExpNoInstalledAppMatches
     case auditExpTestRunOrTemplateProject, auditExpBareNamedCLISwiftRun, auditExpContainerPointsToMissingBuild, auditExpTargetExecutableMissingOnDisk
     case toastTweakApplied, toastTweaksReset
 
@@ -362,7 +363,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case shortcutScanAudit, shortcutUninstaller, shortcutDevAI, shortcutBrowserCaches, shortcutDiskAnalyzer, shortcutSystemStatus, shortcutTrashHistory, shortcutShowLog
     case settingsShortcutRefTitle, shortcutRefCut, shortcutRefCopy, shortcutRefPaste, shortcutRefSelectAll
     case settingsEngineVersion, settingsEngineSource, settingsEnginePath, settingsEngineCustomPath
-    case settingsEngineUseCustom, settingsEngineCheck, settingsEngineNotFound, settingsSandbox, settingsSandboxNote
+    case settingsEngineUseCustom, settingsEngineCheck, settingsEngineNotFound
     case updateSection, updateSource, updateCheck, updateInstall, updateChecking, updateInstalling
     case updateAvailable, updateUpToDate, updateInstalled, updateFailed
     case updateBannerTitle, updateBannerMessage, updateNow, updateLater
@@ -398,6 +399,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case statusScanning, statusMovingToTrash, statusRestoring
     case toastMovedToDatedTrash, toastRestoredBatch, toastOptimizationDone, toastScanCancelled
     case errorTitle, errorProtectedTarget, errorProcessRunning, errorEngineNotFound
+    case errorMoveFailed, errorBatchNotFound, errorHomebrewCommandFailed, errorNotABundle
     // Çıkış koruması
     case quitConfirmTitle, quitConfirmMessage, quitConfirmButton
 }

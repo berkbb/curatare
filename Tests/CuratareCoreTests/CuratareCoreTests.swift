@@ -109,6 +109,29 @@ struct ProtectionRulesTests {
         #expect(!unlockedRules.evaluate(path: "/Applications/Pages.app", candidateIdentifier: "com.apple.iWork.Pages").isProtected)
         #expect(!unlockedRules.evaluate(path: "/Applications/GarageBand.app", candidateIdentifier: "com.apple.garageband10").isProtected)
         #expect(!unlockedRules.evaluate(path: "/Users/test/Library/Containers/com.apple.garageband10", candidateIdentifier: "com.apple.garageband10").isProtected)
+        // YZ işaretçisine takılan üçüncü parti uygulama paketi (UPDF) kilit açılınca kaldırılabilir, kilitliyken korunur
+        #expect(rules.evaluate(path: "/Applications/UPDF.app", candidateIdentifier: "com.superace.updf.mac").isProtected)
+        #expect(!unlockedRules.evaluate(path: "/Applications/UPDF.app", candidateIdentifier: "com.superace.updf.mac").isProtected)
+        // Sanallaştırma uygulamasının kendisi de kilit açılınca kaldırılabilir
+        let unlockedWithVMware = ProtectionRules(installedBundleIDs: ["com.vmware.fusion"], allowUninstallingProtectedApps: true)
+        #expect(!unlockedWithVMware.evaluate(path: "/Applications/VMware Fusion.app", candidateIdentifier: "com.vmware.fusion").isProtected)
+        // Veri klasörleri kilit açılsa bile korunmaya devam eder
+        #expect(unlockedRules.evaluate(path: "/Users/test/Library/Caches/UPDF").isProtected)
+        #expect(unlockedRules.evaluate(path: "/Users/test/.codex/config.json").isProtected)
+        #expect(unlockedWithVMware.evaluate(path: "/Users/test/Library/Containers/com.vmware.mksSandbox").isProtected)
+
+        // Kullanıcı önbelleği temizliği: tarayıcının sunduğu Safari önbellek hedefleri serbest, kökler korumalı
+        let cacheRules = ProtectionRules(allowUserCacheCleaning: true)
+        #expect(!cacheRules.evaluate(path: "/Users/test/Library/Caches/com.apple.Safari").isProtected)
+        #expect(!cacheRules.evaluate(path: "/Users/test/Library/Containers/com.apple.Safari/Data/Library/Caches").isProtected)
+        #expect(!cacheRules.evaluate(path: "/Users/test/Library/WebKit/com.apple.Safari").isProtected)
+        #expect(cacheRules.evaluate(path: "/Users/test/Library/Caches").isProtected)
+        #expect(cacheRules.evaluate(path: "/Users/test/Library/Preferences/com.apple.Safari.plist").isProtected)
+        #expect(rules.evaluate(path: "/Users/test/Library/Containers/com.apple.Safari/Data/Library/Caches").isProtected)
+
+        // Listede baştaki boşluk veya büyük harfle yazılmış sistem süreçleri de korunur
+        #expect(rules.evaluate(path: "/Users/test/Library/Application Support/remindd").isProtected)
+        #expect(rules.evaluate(path: "/Users/test/Library/Application Support/timed").isProtected)
     }
 }
 
@@ -157,6 +180,67 @@ struct DatedTrashTests {
         #expect(fm.fileExists(atPath: prefFile.path))
         let batches = service.listBatches()
         #expect(batches.first?.isRestored == true)
+    }
+
+    @Test("A failed move records the items already moved, and an emptied batch is not marked restored")
+    func partialMoveIsRecordedAndEmptiedBatchIsNotRestored() throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("curatare-partial-test-\(UUID().uuidString)", isDirectory: true)
+        let lockedDir = tempRoot.appendingPathComponent("Home/Library/Locked", isDirectory: true)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lockedDir.path)
+            try? fm.removeItem(at: tempRoot)
+        }
+
+        let fakeHome = tempRoot.appendingPathComponent("Home", isDirectory: true)
+        let service = DatedTrashService(
+            trashRootURL: fakeHome.appendingPathComponent(".Trash", isDirectory: true),
+            homeDirectoryURL: fakeHome,
+            registryFileURL: fakeHome.appendingPathComponent("Library/Application Support/Curatare/trash-batches.json")
+        )
+
+        let movable = fakeHome.appendingPathComponent("Library/Preferences/com.oldvendor.first.plist")
+        let stuck = lockedDir.appendingPathComponent("com.oldvendor.second.plist")
+        try fm.createDirectory(at: movable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createDirectory(at: lockedDir, withIntermediateDirectories: true)
+        try Data("first".utf8).write(to: movable)
+        try Data("second".utf8).write(to: stuck)
+        // Salt okunur üst klasör: içindeki öğe taşınamaz.
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: lockedDir.path)
+
+        #expect(throws: DatedTrashError.self) {
+            _ = try service.moveToDatedTrash(
+                candidates: [
+                    DatedTrashMoveCandidate(url: movable, category: "GroupD"),
+                    DatedTrashMoveCandidate(url: stuck, category: "GroupD"),
+                ],
+                title: "Partial",
+                verifyRunningProcess: false
+            )
+        }
+
+        // İlk öğe taşındı ve tur kayıtlı: Çöp Geçmişi'nde görünür ve geri yüklenebilir.
+        #expect(!fm.fileExists(atPath: movable.path))
+        #expect(fm.fileExists(atPath: stuck.path))
+        let batches = service.listBatches()
+        #expect(batches.count == 1)
+        #expect(batches.first?.items.map(\.originalPath) == [movable.path])
+
+        let batch = try #require(batches.first)
+        #expect(try service.restoreBatch(id: batch.id) == 1)
+        #expect(fm.fileExists(atPath: movable.path))
+
+        // Çöp dışarıdan boşaltılmış bir tur "geri yüklendi" diye işaretlenmez.
+        let second = try service.moveToDatedTrash(
+            candidates: [DatedTrashMoveCandidate(url: movable, category: "GroupD")],
+            title: "Emptied",
+            verifyRunningProcess: false
+        )
+        try fm.removeItem(at: URL(fileURLWithPath: second.batchDirectoryPath))
+        #expect(throws: DatedTrashError.batchNotFound(second.id)) {
+            _ = try service.restoreBatch(id: second.id)
+        }
+        #expect(service.listBatches().first(where: { $0.id == second.id })?.isRestored == false)
     }
 
     @Test("DatedTrashService: Purges individual batch and purges all batches with safety guards")
@@ -608,6 +692,33 @@ struct ExtendedAndMoleTests {
         #expect(kinds.contains(.groupContainer))
         #expect(kinds.contains(.cookies))
         #expect(kinds.contains(.autosaveInformation))
+
+        // Kurulu kardeş sürümün (ör. "TestApp Dev") verisi ad benzerliğiyle hedefe ait sayılmaz
+        let siblingSupport = lib.appendingPathComponent("Application Support/TestApp Dev", isDirectory: true)
+        let ownSupport = lib.appendingPathComponent("Application Support/TestApp", isDirectory: true)
+        let prefsDir = lib.appendingPathComponent("Preferences", isDirectory: true)
+        try fm.createDirectory(at: siblingSupport, withIntermediateDirectories: true)
+        try fm.createDirectory(at: ownSupport, withIntermediateDirectories: true)
+        try fm.createDirectory(at: prefsDir, withIntermediateDirectories: true)
+        try Data("own".utf8).write(to: prefsDir.appendingPathComponent("com.example.testapp.plist"))
+        try Data("sibling".utf8).write(to: prefsDir.appendingPathComponent("com.example.testapp.dev.plist"))
+        defer {
+            try? fm.removeItem(at: siblingSupport)
+            try? fm.removeItem(at: ownSupport)
+            try? fm.removeItem(at: prefsDir)
+        }
+
+        let withSibling = ProtectionRules(installedBundleIDs: ["com.example.testapp.dev"], installedAppNames: ["TestApp Dev"])
+        let scoped = Set(uninstaller.discoverAssociatedFiles(for: testAppBundle, includeBundleItself: false, protectionRules: withSibling)
+            .map(\.url.lastPathComponent))
+        #expect(scoped.contains("TestApp"))
+        #expect(scoped.contains("com.example.testapp.plist"))
+        #expect(!scoped.contains("TestApp Dev"))
+        #expect(!scoped.contains("com.example.testapp.dev.plist"))
+        // Kardeş sürüm kurulu değilse artık veri sayılır ve listelenir
+        let unscoped = Set(uninstaller.discoverAssociatedFiles(for: testAppBundle, includeBundleItself: false).map(\.url.lastPathComponent))
+        #expect(unscoped.contains("TestApp Dev"))
+        #expect(unscoped.contains("com.example.testapp.dev.plist"))
 
         // 3. İç içe gömülü yardımcı paketler (nestedBundleIDs) ve LaunchdManager doğrulaması
         let helperCacheDir = lib.appendingPathComponent("Caches/com.example.testapp.helper", isDirectory: true)

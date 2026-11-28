@@ -115,7 +115,8 @@ public struct InstalledBundle: Sendable, Codable, Equatable, Identifiable {
     public let bundleSizeBytes: Int64
     public let isProtected: Bool
     public let protectionReason: String?
-    public let isRunning: Bool
+    /// Tarama anındaki durumdur; uygulama öne geldiğinde ve kaldırmadan önce yeniden okunur.
+    public var isRunning: Bool
     public let isWrapperIOSApp: Bool
     public let appGroups: [String]
     public let nestedBundleIDs: [String]
@@ -546,9 +547,30 @@ public struct AppUninstaller: Sendable {
             return false
         }
 
+        // Kurulu başka bir uygulamanın kimliği veya adı hedefinkini uzatıyorsa (ör. "Microsoft Edge" → "Microsoft Edge Dev",
+        // "com.google.Chrome" → "com.google.Chrome.canary") o uygulamanın dosyaları ad benzerliğiyle hedefe ait sayılmaz.
+        let nameSeparators: Set<Character> = [".", "-", "_", " "]
+        func extends(_ longer: String, _ base: String) -> Bool {
+            guard longer.count > base.count, longer.hasPrefix(base) else { return false }
+            return nameSeparators.contains(longer[longer.index(longer.startIndex, offsetBy: base.count)])
+        }
+        let targetKeys = [
+            bundle.bundleID.lowercased(),
+            bundle.name.lowercased(),
+            bundle.url.deletingPathExtension().lastPathComponent.lowercased(),
+        ].filter { $0.count >= 3 }
+        let siblingKeys = protectionRules.installedBundleIDs.union(protectionRules.installedAppNames)
+            .filter { other in targetKeys.contains { extends(other, $0) } }
+
         func appendFile(_ url: URL, kind: AssociatedFile.LocationKind, explicitRequiresSudo: Bool? = nil) {
             let std = url.standardizedFileURL.path
             guard !seenPaths.contains(std), fm.fileExists(atPath: std) else { return }
+            if kind != .appBundle, !siblingKeys.isEmpty {
+                let fileName = url.lastPathComponent.lowercased()
+                if siblingKeys.contains(where: { fileName == $0 || extends(fileName, $0) }) {
+                    return
+                }
+            }
             // Korunan sistem/ortak öğeleri ilişkili dosya listesine sokma
             if protectionRules.evaluate(path: std).isProtected && kind != .appBundle {
                 return

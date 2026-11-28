@@ -390,8 +390,8 @@ public struct LibraryScanner: Sendable {
                             librarySubfolder: subfolder,
                             sizeBytes: size,
                             explanation: group == .groupA
-                                ? "Retired or uninstalled personal project identifier (\(stripped))"
-                                : "No installed application matches \(stripped)"
+                                ? StringTable.shared.format(.auditExpRetiredPersonalProject, language: language, stripped)
+                                : StringTable.shared.format(.auditExpNoInstalledAppMatches, language: language, stripped)
                         ))
                     }
                 } else if Self.isSuspiciousBareDevTrace(name: rawName, subfolder: subfolder, index: index) {
@@ -601,7 +601,7 @@ public struct LibraryScanner: Sendable {
         let tlds: Set<String> = [
             "com", "org", "net", "io", "app", "me", "dev", "co", "edu", "gov",
             "tr", "ro", "de", "uk", "us", "ru", "at", "ch", "nl", "fr", "it",
-            "es", "jp", "cn", "kr", "ca", "au", "br", "in", "xyz", "fit", " pro",
+            "es", "jp", "cn", "kr", "ca", "au", "br", "in", "xyz", "fit", "pro",
         ]
         return tlds.contains(parts[0].lowercased())
     }

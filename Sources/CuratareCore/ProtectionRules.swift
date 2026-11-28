@@ -178,8 +178,12 @@ public struct ProtectionRules: Sendable, Equatable {
             return .protected(.userWhitelisted, reason: StringTable.shared.format(.protReasonWhitelisted, language: language, "\(pattern)"))
         }
 
+        // Kullanıcı korumalı uygulamaların kilidini açtıysa, uygulama paketinin kendisi (.app) YZ verisi,
+        // ortak çatı ve sanallaştırma korumalarına takılmaz; bu korumalar veri klasörleri için geçerli kalır.
+        let isUnlockedAppBundle = allowUninstallingProtectedApps && lowerPath.hasSuffix(".app")
+
         // 4. Aktif YZ ve sanal makine diskleri
-        for marker in Self.activeAIPathMarkers where lowerPath.contains(marker) {
+        for marker in Self.activeAIPathMarkers where !isUnlockedAppBundle && lowerPath.contains(marker) {
             return .protected(.activeAITool, reason: StringTable.shared.format(.protReasonProtectedAIVMState, language: language, "\(marker)"))
         }
 
@@ -191,8 +195,13 @@ public struct ProtectionRules: Sendable, Equatable {
             return .protected(.curatareFamily, reason: StringTable.shared.string(.protReasonCuratareSiblingApplication, language: language))
         }
 
+        // Kullanıcı önbelleği temizliğinde (tarayıcı önbellekleri) hedefler: `…/Caches/<ad>`, korumalı alan kapsayıcısının
+        // `Data/Library/Caches` kökü ve `~/Library/WebKit/<ad>`. `~/Library/Caches` kökünün kendisi dahil değildir.
+        let isUserCacheTarget = allowUserCacheCleaning && !lowerPath.hasPrefix("/system") && !lowerPath.hasPrefix("/library") &&
+            (lowerPath.contains("/caches/") || lowerPath.hasSuffix("/data/library/caches") || lowerPath.contains("/library/webkit/"))
+
         for sysPrefix in Self.systemPrefixes where strippedID.hasPrefix(sysPrefix) || lowerName.hasPrefix(sysPrefix) {
-            if allowUserCacheCleaning && lowerPath.contains("/caches/") && !lowerPath.hasPrefix("/system") && !lowerPath.hasPrefix("/library") {
+            if isUserCacheTarget {
                 continue
             }
             if allowUninstallingProtectedApps && !lowerPath.hasPrefix("/system") {
@@ -207,6 +216,8 @@ public struct ProtectionRules: Sendable, Equatable {
         if Self.appleSystemBareNames.contains(lowerName) || Self.appleSystemBareNames.contains(strippedID) {
             if allowUninstallingProtectedApps && !lowerPath.hasPrefix("/system") && lowerPath.hasSuffix(".app") {
                 // Allowed when user unlocked protected apps for an app bundle outside /System
+            } else if isUserCacheTarget && lowerName == "caches" {
+                // Korumalı alan kapsayıcısının önbellek kökü (ör. Safari) kullanıcı önbelleği temizliğinde serbesttir
             } else {
                 return .protected(.appleSystem, reason: StringTable.shared.format(.protReasonAppleSystemService, language: language, "\(lastComponent)"))
             }
@@ -218,7 +229,7 @@ public struct ProtectionRules: Sendable, Equatable {
         }
 
         // 6. Ortak çatılar (Sparkle, Firebase, Kingfisher, Segment, Keystone, install4j)
-        for token in Self.sharedFrameworkTokens {
+        for token in Self.sharedFrameworkTokens where !isUnlockedAppBundle {
             if strippedID == token || strippedID.hasPrefix(token + ".") || lowerName == token || lowerPath.contains("/\(token)/") {
                 return .protected(.sharedFramework, reason: StringTable.shared.format(.protReasonSharedFramework, language: language, "\(token)"))
             }
@@ -248,12 +259,12 @@ public struct ProtectionRules: Sendable, Equatable {
         }
 
         // 7. Sanallaştırma yardımcıları (VMware Fusion / Parallels kuruluysa mksSandbox vb. korunur)
-        if strippedID.hasPrefix("com.vmware.") || lowerName.contains("vmware") {
+        if !isUnlockedAppBundle, strippedID.hasPrefix("com.vmware.") || lowerName.contains("vmware") {
             if installedBundleIDs.contains("com.vmware.fusion") || installedAppNames.contains("vmware fusion") {
                 return .protected(.virtualization, reason: StringTable.shared.string(.protReasonVMwareHelperProtectedWhileVMware, language: language))
             }
         }
-        if strippedID.hasPrefix("com.parallels.") || lowerName.contains("parallels") {
+        if !isUnlockedAppBundle, strippedID.hasPrefix("com.parallels.") || lowerName.contains("parallels") {
             if installedBundleIDs.contains(where: { $0.hasPrefix("com.parallels.") }) {
                 return .protected(.virtualization, reason: StringTable.shared.string(.protReasonParallelsHelperProtectedWhileParallels, language: language))
             }
@@ -324,22 +335,22 @@ public struct ProtectionRules: Sendable, Equatable {
     private static let knownAppleDaemons: Set<String> = [
         "accountsd", "adid", "airplayxpchelper", "akd", "amfid", "apsd", "askpermissiond",
         "audioclocksyncd", "averagerd", "biomed", "bird", "bluetoothd", "calaccessd",
-        "callhistoryd", "chronod", "cloudd", "commcenter", "Containermanagerd", "containermanagerd",
-        "contextstored", "ControlCenter", "coreaudiod", "coreauthd", "coreduetd", "coreservicesd",
-        "corespotlightd", "ctkd", "dasd", "distnoted", "dmd", "donotdisturbd", " duetexpertd",
+        "callhistoryd", "chronod", "cloudd", "commcenter", "containermanagerd",
+        "contextstored", "controlcenter", "coreaudiod", "coreauthd", "coreduetd", "coreservicesd",
+        "corespotlightd", "ctkd", "dasd", "distnoted", "dmd", "donotdisturbd", "duetexpertd",
         "familycircled", "fileproviderd", "findmydeviced", "fmfd", "fseventsd", "gamed",
         "geod", "healthd", "homed", "icdd", "identityservicesd", "imagent", "imdpersistenceagent",
         "installd", "kbd", "knowledge-agent", "locationd", "lockdownd", "logd", "lsd",
         "mapspushd", "mdbulkimport", "mds", "mediaremoted", "milod", "mobileactivationd",
         "mobileassetd", "nanoregistryd", "navd", "neagent", "nehelper", "nesessionmanager",
         "networkserviceproxy", "nfcd", "nsurlsessiond", "parsecd", "passd", "pasteboard",
-        "pbs", "peopled", "photoanalysisd", "photolibraryd", "pkd", "powerd", " printtool",
-        " progressd", "protectedcloudkeysyncing", "rapportd", " remindd", "replayd", " reversetemplated",
+        "pbs", "peopled", "photoanalysisd", "photolibraryd", "pkd", "powerd", "printtool",
+        "progressd", "protectedcloudkeysyncing", "rapportd", "remindd", "replayd", "reversetemplated",
         "routined", "runningboardd", "searchpartyd", "secinitd", "securityd", "secd", "sharingd",
         "siriactionsd", "siriknowledged", "sociallayerd", "softwareupdated", "spotlightknowledged",
-        " stickersd", "StocksWidget", "suggestd", "swcd", " symptomsd", "SyncedDefaults", "syslogd",
-        "systemstats", "tccd", " timed", "translationd", "triald", "trustd", "universalaccessd",
-        "usermanagerd", "useractivityd", "videosubscriptionsd", " voiced", "weatherd", "webkit",
+        "stickersd", "stockswidget", "suggestd", "swcd", "symptomsd", "synceddefaults", "syslogd",
+        "systemstats", "tccd", "timed", "translationd", "triald", "trustd", "universalaccessd",
+        "usermanagerd", "useractivityd", "videosubscriptionsd", "voiced", "weatherd", "webkit",
         "wifid", "windowserver", "xpcroleaccountd",
     ]
 

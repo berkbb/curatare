@@ -545,14 +545,6 @@ private struct AdvancedSettingsView: View {
                 Button(model.L(.settingsEngineCheck)) {
                     Task { await model.refreshEngine() }
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(model.L(.settingsSandbox), isOn: $model.settings.sandboxEngine)
-                        .disabled(!SandboxProfile.isAvailable)
-                    Text(model.L(.settingsSandboxNote))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
 
             Section {

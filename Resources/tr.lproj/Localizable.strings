@@ -224,6 +224,8 @@
 "ecosystemsProtectedNotice" = "Bu çalışma zamanı macOS işletim sistemine aittir. Curatare Anayasası gereği sistem ikililerine ve çatılara dokunulması veya yazılması kesinlikle engellenmiştir.";
 "ecosystemsCleanableNotice" = "Bu önbellek ~/.Trash/Curatare-TARİH altına güvenle taşınır. İhtiyaç halinde tek tıkla geri yüklenebilir. Projeleriniz tekrar derlendiğinde yalnızca gerekli bağımlılıklar yeniden indirilir.";
 "ecosystemsContentsTitle" = "Önbellek Alt Dizinleri ve Dosyaları";
+"ecosystemsSingleSystemBinary" = "Sistem ikilisi (tek dosya)";
+"ecosystemsNoSubdirectories" = "Alt dizin bulunamadı";
 "ecosystemsConfirmMoveTitle" = "Ekosistem Önbelleklerini Tarihli Çöpe Taşı";
 "ecosystemsConfirmMoveMessage" = "Seçilen %d adet dil/sürüm yöneticisi önbelleğini (~%@) Tarihli Çöp Sepetine taşımak istediğinizden emin misiniz?";
 "ecosystemsOpenManagerButton" = "Ekosistem Yöneticisini Aç";
@@ -717,6 +719,8 @@
 "protReasonActiveGradleVersion" = "Etkin Gradle sürümü (%@)";
 "auditExpTestRunOrTemplateProject" = "Test çalıştırması veya şablon proje artığı";
 "auditExpBareNamedCLISwiftRun" = "Kurulu uygulama paketi olmayan yalın adlı CLI / swift run izi";
+"auditExpRetiredPersonalProject" = "Kullanımdan kalkmış veya kaldırılmış kişisel proje kimliği (%@)";
+"auditExpNoInstalledAppMatches" = "%@ ile eşleşen kurulu uygulama yok";
 "auditExpContainerPointsToMissingBuild" = "Kapsayıcı, mevcut olmayan bir derlemeyi gösteriyor: %@";
 "auditExpTargetExecutableMissingOnDisk" = "Hedef yürütülebilir dosya diskte bulunamadı: %@";
 
@@ -891,8 +895,6 @@
 "settingsEngineUseCustom" = "Özel bir mole kullan";
 "settingsEngineCheck" = "Yeniden Denetle";
 "settingsEngineNotFound" = "Bulunamadı";
-"settingsSandbox" = "Mole motorunu yalıtılmış çalıştır (önerilir)";
-"settingsSandboxNote" = "mole ağa çıkamaz, yalnızca hedef klasöre yazabilir ve ~/.ssh ya da Anahtar Zinciri gibi özel klasörleri okuyamaz.";
 "updateSection" = "Mole güncellemeleri";
 "updateSource" = "github.com/tw93/mole adresinden indirilir ve SHA-256 ile doğrulanır.";
 "updateCheck" = "Güncellemeleri Denetle";
@@ -993,6 +995,10 @@
 "errorProtectedTarget" = "Korunan sistem veya paylaşılan yol taşınamaz: %@ (%@)";
 "errorProcessRunning" = "%@ şu anda çalışıyor (%@). Lütfen önce uygulamayı kapatın.";
 "errorEngineNotFound" = "Mole motoru bulunamadı. Ayarlar > Gelişmiş sekmesinden güncelleyebilirsiniz.";
+"errorMoveFailed" = "%@ Çöp'e taşınamadı: %@";
+"errorBatchNotFound" = "Bu tur artık Çöp'te bulunmuyor.";
+"errorHomebrewCommandFailed" = "Homebrew işlemi tamamlayamadı: %@";
+"errorNotABundle" = "%@ bir uygulama, widget veya eklenti paketi değil.";
 
 "toggleOff" = "KAPALI";
 "toggleOn" = "AÇIK";

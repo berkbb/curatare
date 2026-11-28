@@ -224,6 +224,8 @@
 "ecosystemsProtectedNotice" = "This runtime belongs to the macOS operating system. Curatare's Constitution strictly prohibits modifying or writing to system binaries and frameworks.";
 "ecosystemsCleanableNotice" = "This cache is safely moved to ~/.Trash/Curatare-DATE and can be restored with one click. When your projects build again, only necessary dependencies will be redownloaded.";
 "ecosystemsContentsTitle" = "Cache Subdirectories & Files";
+"ecosystemsSingleSystemBinary" = "System binary (single file)";
+"ecosystemsNoSubdirectories" = "No subdirectories found";
 "ecosystemsConfirmMoveTitle" = "Move Ecosystem Caches to Dated Trash";
 "ecosystemsConfirmMoveMessage" = "Are you sure you want to move the selected %d language/version manager cache(s) (~%@) to Dated Trash?";
 "ecosystemsOpenManagerButton" = "Open Ecosystem Manager";
@@ -717,6 +719,8 @@
 "protReasonActiveGradleVersion" = "Active Gradle version (%@)";
 "auditExpTestRunOrTemplateProject" = "Test run or template project artifact";
 "auditExpBareNamedCLISwiftRun" = "Bare-named CLI / swift run trace without an installed app bundle";
+"auditExpRetiredPersonalProject" = "Retired or uninstalled personal project identifier (%@)";
+"auditExpNoInstalledAppMatches" = "No installed application matches %@";
 "auditExpContainerPointsToMissingBuild" = "Container points to missing build: %@";
 "auditExpTargetExecutableMissingOnDisk" = "Target executable missing on disk: %@";
 
@@ -891,8 +895,6 @@
 "settingsEngineUseCustom" = "Use a custom mole";
 "settingsEngineCheck" = "Check Again";
 "settingsEngineNotFound" = "Not found";
-"settingsSandbox" = "Run the Mole engine in a sandbox (recommended)";
-"settingsSandboxNote" = "mole cannot use the network, can write only to the target folder and cannot read private folders such as ~/.ssh or Keychains.";
 "updateSection" = "Mole updates";
 "updateSource" = "Downloaded from github.com/tw93/mole and verified with SHA-256.";
 "updateCheck" = "Check for Updates";
@@ -993,6 +995,10 @@
 "errorProtectedTarget" = "Protected system or shared path cannot be moved: %@ (%@)";
 "errorProcessRunning" = "%@ is currently running (%@). Please quit the application first.";
 "errorEngineNotFound" = "Mole engine not found. You can update it in Settings > Advanced.";
+"errorMoveFailed" = "%@ could not be moved to the Trash: %@";
+"errorBatchNotFound" = "This batch is no longer in the Trash.";
+"errorHomebrewCommandFailed" = "Homebrew could not complete the operation: %@";
+"errorNotABundle" = "%@ is not an application, widget or plugin bundle.";
 
 "toggleOff" = "OFF";
 "toggleOn" = "ON";

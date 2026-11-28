@@ -146,8 +146,17 @@ public struct DatedTrashService: Sendable {
         date: Date = Date()
     ) throws -> TrashBatchManifest {
         let fm = FileManager.default
-        let isRunning = runningProcessCheck ?? { bundleID, procName, execPath in
-            ProtectionRules.isProcessRunning(bundleID: bundleID, processName: procName, executablePath: execPath)
+        // Süreç listesi (NSWorkspace + sysctl) her aday için değil, tur başına bir kez okunur.
+        let isRunning: (String?, String?, String?) -> Bool
+        if let runningProcessCheck {
+            isRunning = runningProcessCheck
+        } else if verifyRunningProcess {
+            let snapshot = ProtectionRules.RunningProcessSnapshot()
+            isRunning = { bundleID, procName, execPath in
+                snapshot.isRunning(bundleID: bundleID, processName: procName, executablePath: execPath)
+            }
+        } else {
+            isRunning = { _, _, _ in false }
         }
 
         // 1. Ön denetim: koruma listesi ve çalışan süreç kontrolü
@@ -170,20 +179,37 @@ public struct DatedTrashService: Sendable {
         var records: [TrashedItemRecord] = []
         var totalBytes: Int64 = 0
 
+        func makeManifest() -> TrashBatchManifest {
+            TrashBatchManifest(
+                id: batchID,
+                createdAt: date,
+                title: title,
+                batchDirectoryPath: batchURL.path,
+                items: records,
+                totalBytes: totalBytes,
+                isRestored: false
+            )
+        }
+
         for item in candidates {
             let sourcePath = item.url.path
             guard fm.fileExists(atPath: sourcePath) else { continue }
             let size = item.precomputedSize ?? DiskSpace.size(of: item.url)
             let relPath = relativeStagingPath(for: sourcePath)
             let destURL = batchURL.appendingPathComponent(relPath)
-            try fm.createDirectory(at: destURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
             do {
+                try fm.createDirectory(at: destURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if fm.fileExists(atPath: destURL.path) {
                     try fm.removeItem(at: destURL)
                 }
                 try fm.moveItem(at: item.url, to: destURL)
             } catch {
+                // Tur yarıda kesilse bile o ana kadar taşınanlar kayda geçer; aksi halde Çöp Geçmişi'nde
+                // görünmez, geri yüklenemez ve "tümünü temizle" ile yetim klasör olarak silinirdi.
+                if !records.isEmpty {
+                    try? saveManifest(makeManifest(), inBatchDirectory: batchURL)
+                }
                 throw DatedTrashError.moveFailed(path: sourcePath, reason: error.localizedDescription)
             }
 
@@ -197,15 +223,7 @@ public struct DatedTrashService: Sendable {
             totalBytes = totalBytes.saturatingAdding(size)
         }
 
-        let manifest = TrashBatchManifest(
-            id: batchID,
-            createdAt: date,
-            title: title,
-            batchDirectoryPath: batchURL.path,
-            items: records,
-            totalBytes: totalBytes,
-            isRestored: false
-        )
+        let manifest = makeManifest()
 
         try saveManifest(manifest, inBatchDirectory: batchURL)
         return manifest
@@ -243,6 +261,11 @@ public struct DatedTrashService: Sendable {
             if originalURL.pathExtension.lowercased() == "plist" && originalURL.path.contains("/LaunchAgents/") {
                 LaunchdManager.loadJob(at: originalURL, isUserAgent: true)
             }
+        }
+
+        // Çöp Finder'dan boşaltıldıysa geri yüklenecek bir şey kalmamıştır; turu "geri yüklendi" diye işaretleme.
+        if restoredCount == 0 && !manifest.items.isEmpty {
+            throw DatedTrashError.batchNotFound(id)
         }
 
         batches[index].isRestored = true

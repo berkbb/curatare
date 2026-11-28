@@ -224,6 +224,8 @@
 "ecosystemsProtectedNotice" = "Acest runtime aparține sistemului de operare macOS. Constituția Curatare interzice cu strictețe modificarea sau scrierea peste binarele și framework-urile de sistem.";
 "ecosystemsCleanableNotice" = "Acest cache este mutat în siguranță în ~/.Trash/Curatare-DATĂ și poate fi restaurat cu un clic. Când proiectele sunt recompilate, vor fi descărcate doar dependențele necesare.";
 "ecosystemsContentsTitle" = "Subdirectoare și Fișiere Cache";
+"ecosystemsSingleSystemBinary" = "Binar de sistem (un singur fișier)";
+"ecosystemsNoSubdirectories" = "Nu s-au găsit subdirectoare";
 "ecosystemsConfirmMoveTitle" = "Mută Cache-urile Ecosistemului în Coș Datat";
 "ecosystemsConfirmMoveMessage" = "Sigur doriți să mutați cele %d cache-uri de limbaj/manager de versiuni selectate (~%@) în Coșul Datat?";
 "ecosystemsOpenManagerButton" = "Deschide Managerul de Ecosisteme";
@@ -717,6 +719,8 @@
 "protReasonActiveGradleVersion" = "Versiune Gradle activă (%@)";
 "auditExpTestRunOrTemplateProject" = "Artefact de rulare de test sau de proiect șablon";
 "auditExpBareNamedCLISwiftRun" = "Urmă CLI / swift run cu nume simplu, fără pachet de aplicație instalat";
+"auditExpRetiredPersonalProject" = "Identificator de proiect personal retras sau dezinstalat (%@)";
+"auditExpNoInstalledAppMatches" = "Nicio aplicație instalată nu corespunde cu %@";
 "auditExpContainerPointsToMissingBuild" = "Containerul indică o compilare lipsă: %@";
 "auditExpTargetExecutableMissingOnDisk" = "Executabilul țintă lipsește de pe disc: %@";
 
@@ -891,8 +895,6 @@
 "settingsEngineUseCustom" = "Folosește un mole personalizat";
 "settingsEngineCheck" = "Verifică din nou";
 "settingsEngineNotFound" = "Negăsit";
-"settingsSandbox" = "Rulează motorul Mole izolat (recomandat)";
-"settingsSandboxNote" = "mole nu poate folosi rețeaua, poate scrie doar în dosarul țintă și nu poate citi dosare private precum ~/.ssh sau Keychains.";
 "updateSection" = "Actualizări Mole";
 "updateSource" = "Se descarcă de pe github.com/tw93/mole și se verifică prin SHA-256.";
 "updateCheck" = "Verifică actualizările";
@@ -993,6 +995,10 @@
 "errorProtectedTarget" = "Calea protejată de sistem sau partajată nu poate fi mutată: %@ (%@)";
 "errorProcessRunning" = "%@ rulează în acest moment (%@). Închideți mai întâi aplicația.";
 "errorEngineNotFound" = "Motorul Mole nu a fost găsit. Îl puteți actualiza din Configurări > Avansat.";
+"errorMoveFailed" = "%@ nu a putut fi mutat în Coș: %@";
+"errorBatchNotFound" = "Acest lot nu mai este în Coș.";
+"errorHomebrewCommandFailed" = "Homebrew nu a putut finaliza operațiunea: %@";
+"errorNotABundle" = "%@ nu este un pachet de aplicație, widget sau plugin.";
 
 "toggleOff" = "OPRIT";
 "toggleOn" = "PORNIT";
