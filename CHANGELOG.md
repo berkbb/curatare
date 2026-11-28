@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-11-28
+
 ### Fixed
 - **"Allow uninstalling protected apps" now unlocks every protected application bundle, not only Apple apps:** an app whose path matched an active-AI data marker (UPDF, through the `/updf` marker meant for its OCR models), a shared-framework token or a virtualization rule (VMware Fusion, Parallels Desktop) stayed locked whatever the setting said. With the setting on, the `.app` bundle itself is no longer held by these three rules; data folders (`~/Library/Caches/UPDF`, `~/.codex`, `com.vmware.*` containers), sibling apps, `/System`, credential folders and the custom whitelist stay protected. Tests: `ProtectionRulesTests`.
 - **The Finder service "Clean Uninstall with Curatare" brings the main window to the front:** the service ran while Finder stayed active, so macOS could ignore the activation request and the window stayed behind. `MainWindowPresenter` now reopens the main window if it was closed, restores it from the Dock and orders it front; opening a bundle with Curatare uses the same path.
