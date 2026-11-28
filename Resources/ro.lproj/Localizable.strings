@@ -919,6 +919,11 @@
 "appUpdateUpToDate" = "Curatare este la zi (%@).";
 "appUpdateDownload" = "Deschide pagina versiunii";
 "appUpdateNoReleases" = "Încă nu există o versiune publică Curatare pe GitHub.";
+"appUpdateDownloadAndVerify" = "Descarcă și verifică (Ed25519)";
+"appUpdateDownloading" = "Se descarcă versiunea și se verifică semnătura criptografică…";
+"appUpdateVerifiedSuccess" = "Verificat SHA-256 și Ed25519 (%1$@): %2$@";
+"appUpdateVerifyFailed" = "Verificarea actualizării a eșuat: %1$@";
+"appUpdateOpenInstaller" = "Deschide imaginea de disc descărcată";
 "updateAutoCheck" = "Verifică actualizările la pornire";
 "appUpdateAlertUpToDate" = "Curatare este la zi (versiunea %@). Utilizați cea mai recentă versiune.";
 "appUpdateAlertAvailable" = "O nouă versiune Curatare este disponibilă: %@. O puteți descărca de pe GitHub.";

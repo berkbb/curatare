@@ -579,13 +579,26 @@ private struct AdvancedSettingsView: View {
                     }
                     .disabled(model.appUpdateUIState == .checking)
 
-                    if case .available = model.appUpdateUIState {
-                        Button(model.L(.appUpdateDownload)) {
-                            model.openAppDownload()
+                    if case .available(let release) = model.appUpdateUIState {
+                        if release.canDownloadAndVerify {
+                            Button(model.L(.appUpdateDownloadAndVerify)) {
+                                Task { await model.downloadAndVerifyAppUpdate(release: release) }
+                            }
+                            .buttonStyle(.glassProminent)
+                            .disabled(model.updateDownloadState == .downloading)
+
+                            Button(model.L(.appUpdateDownload)) {
+                                model.openAppDownload()
+                            }
+                        } else {
+                            Button(model.L(.appUpdateDownload)) {
+                                model.openAppDownload()
+                            }
+                            .buttonStyle(.glassProminent)
                         }
-                        .buttonStyle(.glassProminent)
                     }
                 }
+                updateDownloadStatus
                 Toggle(model.L(.updateAutoCheck), isOn: $model.settings.checkUpdatesAtLaunch)
                     .onChange(of: model.settings.checkUpdatesAtLaunch) {
                         model.settings.updateConsentAsked = true
@@ -672,6 +685,41 @@ private struct AdvancedSettingsView: View {
         case .unconfigured:
             Label(model.L(.appUpdateAlertUnconfigured), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
+        }
+    }
+
+    @ViewBuilder
+    private var updateDownloadStatus: some View {
+        switch model.updateDownloadState {
+        case .idle:
+            EmptyView()
+        case .downloading:
+            Label { Text(model.L(.appUpdateDownloading)) } icon: { ProgressView().controlSize(.small) }
+        case .verified(let result):
+            VStack(alignment: .leading, spacing: 6) {
+                Label(
+                    model.LF(.appUpdateVerifiedSuccess, String(result.sha256.prefix(12)), result.fileURL.lastPathComponent),
+                    systemImage: "checkmark.seal.fill"
+                )
+                .font(.footnote)
+                .foregroundStyle(.green)
+                .textSelection(.enabled)
+                HStack(spacing: 8) {
+                    Button(model.L(.appUpdateOpenInstaller), systemImage: "arrow.up.forward.app") {
+                        model.openVerifiedUpdate(result.fileURL)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.small)
+                    Button(model.L(.buttonShowInFinder), systemImage: "folder") {
+                        model.revealVerifiedUpdate(result.fileURL)
+                    }
+                    .controlSize(.small)
+                }
+            }
+        case .failed(let message):
+            Label(model.LF(.appUpdateVerifyFailed, message), systemImage: "xmark.octagon.fill")
+                .font(.footnote)
+                .foregroundStyle(.red)
         }
     }
 

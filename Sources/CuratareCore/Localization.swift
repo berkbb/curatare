@@ -369,6 +369,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case updateBannerTitle, updateBannerMessage, updateNow, updateLater
     case consentTitle, consentMessage, consentAllow, consentDeny
     case appUpdateSection, appVersionLabel, appUpdateAvailable, appUpdateUpToDate, appUpdateDownload, appUpdateNoReleases, updateAutoCheck
+    case appUpdateDownloadAndVerify, appUpdateDownloading, appUpdateVerifiedSuccess, appUpdateVerifyFailed, appUpdateOpenInstaller
     case appUpdateAlertUpToDate, appUpdateAlertAvailable, appUpdateAlertNoReleases, appUpdateAlertFailed, appUpdateAlertUnconfigured
     case moleUpdateAlertUpToDate, moleUpdateAlertAvailable, moleUpdateAlertFailed
     case updateAppTitle, updateMoleTitle, updateAppSubtitle, updateMoleSubtitle, updateCheckingApp

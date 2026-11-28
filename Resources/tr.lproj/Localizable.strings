@@ -919,6 +919,11 @@
 "appUpdateUpToDate" = "Curatare güncel (%@).";
 "appUpdateDownload" = "Sürüm Sayfasını Aç";
 "appUpdateNoReleases" = "GitHub’da henüz herkese açık bir Curatare sürümü bulunamadı.";
+"appUpdateDownloadAndVerify" = "İndir ve Doğrula (Ed25519)";
+"appUpdateDownloading" = "Sürüm dosyası indiriliyor ve kriptografik imza denetleniyor…";
+"appUpdateVerifiedSuccess" = "SHA-256 ve Ed25519 doğrulandı (%1$@): %2$@";
+"appUpdateVerifyFailed" = "Güncelleme doğrulaması başarısız: %1$@";
+"appUpdateOpenInstaller" = "İndirilen Disk Kalıbını Aç";
 "updateAutoCheck" = "Açılışta güncellemeleri denetle";
 "appUpdateAlertUpToDate" = "Curatare güncel (sürüm %@). En son sürümü kullanıyorsunuz.";
 "appUpdateAlertAvailable" = "Yeni bir Curatare sürümü mevcut: %@. Sürüm sayfasından indirebilirsiniz.";

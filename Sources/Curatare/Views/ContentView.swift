@@ -656,9 +656,18 @@ private struct UpdateBanner: View {
 
                 Spacer(minLength: 8)
 
-                Link(model.L(.appUpdateDownload), destination: release.htmlURL)
+                if release.canDownloadAndVerify {
+                    Button(model.L(.appUpdateDownloadAndVerify)) {
+                        Task { await model.downloadAndVerifyAppUpdate(release: release) }
+                    }
                     .buttonStyle(.glassProminent)
+                    .disabled(model.updateDownloadState == .downloading)
                     .fixedSize()
+                } else {
+                    Link(model.L(.appUpdateDownload), destination: release.htmlURL)
+                        .buttonStyle(.glassProminent)
+                        .fixedSize()
+                }
             }
             .padding(14)
             .frame(maxWidth: 560)

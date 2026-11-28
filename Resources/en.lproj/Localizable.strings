@@ -919,6 +919,11 @@
 "appUpdateUpToDate" = "Curatare is up to date (%@).";
 "appUpdateDownload" = "Open Release Page";
 "appUpdateNoReleases" = "No public Curatare release was found on GitHub yet.";
+"appUpdateDownloadAndVerify" = "Download & Verify (Ed25519)";
+"appUpdateDownloading" = "Downloading the release and verifying its cryptographic signature…";
+"appUpdateVerifiedSuccess" = "Verified SHA-256 & Ed25519 (%1$@): %2$@";
+"appUpdateVerifyFailed" = "Update verification failed: %1$@";
+"appUpdateOpenInstaller" = "Open Downloaded Disk Image";
 "updateAutoCheck" = "Check for updates at launch";
 "appUpdateAlertUpToDate" = "Curatare is up to date (version %@). You have the latest version.";
 "appUpdateAlertAvailable" = "A new Curatare release is available: %@. You can download it from GitHub.";

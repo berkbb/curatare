@@ -133,10 +133,14 @@ extension AppModel {
                     alertItem = AlertItem(
                         title: L(.menuCheckAppUpdates),
                         message: msg,
-                        actionTitle: L(.appUpdateDownload),
+                        actionTitle: L(release.canDownloadAndVerify ? .appUpdateDownloadAndVerify : .appUpdateDownload),
                         action: { [weak self] in
                             Task { @MainActor in
-                                self?.openAppDownload()
+                                if release.canDownloadAndVerify {
+                                    await self?.downloadAndVerifyAppUpdate(release: release)
+                                } else {
+                                    self?.openAppDownload()
+                                }
                             }
                         },
                         cancelTitle: L(.buttonCancel),
@@ -195,6 +199,46 @@ extension AppModel {
             return
         }
         NSWorkspace.shared.open(release.dmgURL ?? release.htmlURL)
+    }
+
+    /// Sürümü uygulamanın kendisi indirir; SHA-256 ve Ed25519 doğrulanmadan dosya İndirilenler'e taşınmaz.
+    public func downloadAndVerifyAppUpdate(
+        release: AppRelease? = nil,
+        using download: (AppRelease) async throws -> VerifiedUpdateResult = { try await AppUpdater.downloadAndVerify(release: $0) }
+    ) async {
+        let target: AppRelease?
+        if let release {
+            target = release
+        } else if case .available(let available) = appUpdateUIState {
+            target = available
+        } else {
+            target = nil
+        }
+        guard let target, updateDownloadState != .downloading else { return }
+        updateDownloadState = .downloading
+        do {
+            let result = try await download(target)
+            updateDownloadState = .verified(result)
+            revealVerifiedUpdate(result.fileURL)
+        } catch {
+            let detail = error.localizedDescription
+            updateDownloadState = .failed(detail)
+            log.error(.update, "Update download or cryptographic verification failed", detail: detail)
+            alertItem = AlertItem(
+                title: L(.menuCheckAppUpdates),
+                message: LF(.appUpdateVerifyFailed, detail),
+                actionTitle: L(.buttonOK),
+                action: {}
+            )
+        }
+    }
+
+    public func openVerifiedUpdate(_ fileURL: URL) {
+        NSWorkspace.shared.open(fileURL)
+    }
+
+    public func revealVerifiedUpdate(_ fileURL: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
     }
 
     public func presentPendingConsentIfIdle() {

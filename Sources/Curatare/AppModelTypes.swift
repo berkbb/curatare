@@ -66,6 +66,14 @@ public enum AppUpdateUIState: Sendable, Equatable {
     case unconfigured
 }
 
+/// Uygulama içi indirme ve SHA-256 + Ed25519 doğrulamasının durumu.
+public enum UpdateDownloadState: Sendable, Equatable {
+    case idle
+    case downloading
+    case verified(VerifiedUpdateResult)
+    case failed(String)
+}
+
 public enum PendingTrashConfirmation: Sendable, Equatable {
     case auditFindings(count: Int, bytes: Int64)
     case uninstall(bundle: InstalledBundle, count: Int, bytes: Int64)

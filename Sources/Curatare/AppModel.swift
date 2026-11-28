@@ -31,6 +31,8 @@ public final class AppModel {
 
     public var appUpdateUIState: AppUpdateUIState = .idle
 
+    public var updateDownloadState: UpdateDownloadState = .idle
+
     public var updateAlertMessage: String?
 
     public var updateBannerDismissed: Bool = false
