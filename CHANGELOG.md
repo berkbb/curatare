@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **"Allow uninstalling protected apps" now unlocks every protected application bundle, not only Apple apps:** an app whose path matched an active-AI data marker (UPDF, through the `/updf` marker meant for its OCR models), a shared-framework token or a virtualization rule (VMware Fusion, Parallels Desktop) stayed locked whatever the setting said. With the setting on, the `.app` bundle itself is no longer held by these three rules; data folders (`~/Library/Caches/UPDF`, `~/.codex`, `com.vmware.*` containers), sibling apps, `/System`, credential folders and the custom whitelist stay protected. Tests: `ProtectionRulesTests`.
+- **The Finder service "Clean Uninstall with Curatare" brings the main window to the front:** the service ran while Finder stayed active, so macOS could ignore the activation request and the window stayed behind. `MainWindowPresenter` now reopens the main window if it was closed, restores it from the Dock and orders it front; opening a bundle with Curatare uses the same path.
+- **Master-detail pane widths are remembered:** the uninstaller kept its list width in view state and the Dated Trash, Homebrew and Language Ecosystems screens used `HSplitView`, which does not restore a saved width, so every launch started from the default. All four screens now share `MasterPaneDivider`, which writes the width to `AppSettings` (`masterPaneWidth`, `trashMasterPaneWidth`, new `devMasterPaneWidth`); a double click on the divider restores the default.
+- **A cleanup round that fails halfway is no longer lost:** when one item could not be moved, the items already moved into `~/.Trash/Curatare-…` were left without a manifest, so the round was missing from Trash History, could not be restored and was removed as an orphan folder by "purge all". The partial round is now recorded before the error is shown. Move and restore errors are shown in the app language (`errorMoveFailed`, `errorBatchNotFound`) instead of a generic system message. Tests: `DatedTrashTests`.
+- **Restoring a round whose folder was emptied in Finder** no longer reports "restored 0 items" and marks the round as restored; it now says that the round is no longer in the Trash.
+- **Safari's cache can be moved from Browser & Caches again:** the sandbox container cache (`Containers/com.apple.Safari/Data/Library/Caches`) and `Library/WebKit/com.apple.Safari` were offered by the scanner but refused by the protection rules, which made the whole "move selected" round fail. `~/Library/Caches` itself and Safari's preferences stay protected.
+- **Homebrew failures are reported:** an uninstall, cleanup, autoremove or services cleanup that `brew` refused (dependents, a cask that needs `sudo`, a timeout) ended with the success sound and a success log line. The last lines of the `brew` error are now shown and the sound is skipped.
+- **The uninstaller only accepts real bundles:** dropping or choosing a plain folder or file (for example `~/Documents`) loaded it as a "plugin" with the folder itself pre-selected for the Trash. Anything that is not an application, widget or plugin bundle is now refused with a notice.
+- **Shared data of other installed apps is no longer listed when one app is uninstalled:** the uninstaller now tells the protection rules which other apps are installed, so shared groups (Office, Google, VMware and Parallels helpers) stay out of the related-files list.
+- **Dev & AI "move selected" takes only what the screen shows:** selected ecosystem caches hidden by the overview's ecosystem filter were moved as well, and the Language Ecosystems button also moved every selected repository artifact and AI item. The move, its confirmation count and "select all" now follow the items visible on the screen that started it (`DevAIMoveScope`). Tests: `CuratareAppTests`.
+- **Data of a similarly named installed app is not offered for removal:** uninstalling an app listed files whose names extend its own (for example the data of a "Dev", "Beta" or "Canary" edition, or `Notion Calendar` for `Notion`). When that other app is installed, its files are left out of the related-files list. Tests: `AppUninstallerTests`.
+- **The uninstall button no longer stays locked after an app was quit outside Curatare:** the "running" state was read only at scan time. It is refreshed when the window becomes active and again before an uninstall, and "Quit" now waits for the app to exit instead of a fixed delay.
+- **Opening a bundle with Curatare while the app is not running** no longer drops the request: it is kept until the main window is ready.
+- **Menu shortcuts no longer cancel a running blocking operation** (for example a Homebrew uninstall) without notice; they are ignored until it finishes or is cancelled.
+- System daemons that were listed with a leading space or capital letters in the do-not-touch list (`remindd`, `timed`, `symptomsd`, `ControlCenter` and others) are now matched, and the `pro` domain is recognized in bundle identifiers.
+- Two Library Audit explanations and two Language Ecosystems labels that were hardcoded in one language are now translated (`tr`, `en`, `ro`).
+- Test stability: the Dock tile pixel test compared green pixel counts and failed depending on test order (the test runner's default icon contains green); it now compares the render with and without the bar.
+
+### Performance
+- The process list (`NSWorkspace` plus `sysctl`) is read once per cleanup round instead of once per item before moving to the dated Trash.
+- Language Ecosystems: the sizes of a selected cache's subdirectories were measured inside the view body on the main thread at every redraw; they are now measured once per selection in the background.
+- Dropping an app on the uninstaller no longer measures the whole bundle on the main thread.
+
+### Removed
+- **Settings → "Run the Mole engine in a sandbox":** the switch was never read. The `status-go` and `analyze-go` helpers always run in the read-only sandbox, and that does not change; only the switch without effect and its note are gone (`sandboxEngine`, `settingsSandbox`, `settingsSandboxNote`).
+
+### Changed
+- **Bundled Mole engine 1.75.0:** the embedded scripts and the universal `analyze-go` / `status-go` helpers were updated from 1.70.0 with `Scripts/update-mole.sh` (release archive and both helper binaries checked by SHA-256). The `status-go --json` key set and the `analyze-go --json` shape are unchanged.
+
 ## [1.2.0] - 2026-11-14
 
 ### Added
