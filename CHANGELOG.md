@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-11-28
+
+### Changed
+- **In-app verified update download:** when a newer release is found, Curatare now downloads the `.dmg` itself (`AppUpdater.downloadAndVerify(release:)`) instead of only opening the release page. The file is moved to the Downloads folder only after its SHA-256 matches `SHA256SUMS.txt` and its Ed25519 signature (`.dmg.sig`) verifies against the `CuratareUpdatePublicEDKey` embedded in `Info.plist`; a mismatch, a missing embedded key, an HTTP error or a release without verification files rejects the download. Settings shows the progress, the verified digest, **Open Downloaded Disk Image** and **Show in Finder**; **Open Release Page** remains available. Because Curatare downloads the file itself, the disk image carries no `com.apple.quarantine` attribute, so this verification is the integrity check. Localized in English, Turkish and Romanian. Tests: `AppUpdateDownloadTests`, `AppUpdateDownloadAppTests`.
+
+### Fixed
+- **The Finder service works when Curatare is not running:** the service provider was registered only when the main window appeared. A service request that started Curatare in the background never saw that window, so macOS gave up after 30 seconds ("never opened its Services port") and the request was lost. The provider is now registered in `applicationDidFinishLaunching`, and a selection that arrives before the window exists waits in `AppDelegate.pendingURLs`.
+- **The Finder service brings Curatare to the front on macOS 14 and later:** macOS may decline `activate(ignoringOtherApps:)` while Finder is the frontmost app. The service now also re-opens Curatare's own bundle through Launch Services with `activates = true`, and `MainWindowPresenter.bringToFront` retries for about two seconds while SwiftUI is still creating the window.
+
 ## [1.2.1] - 2026-11-28
 
 ### Fixed
