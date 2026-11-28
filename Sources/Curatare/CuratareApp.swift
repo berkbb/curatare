@@ -24,7 +24,6 @@ struct CuratareApp: App {
                 .frame(minWidth: 1180, minHeight: 700)
                 .onAppear {
                     appDelegate.model = model
-                    NSApp.servicesProvider = FinderService(model: model)
                     MainWindowPresenter.openMainWindow = { openWindow(id: WindowID.main) }
                     NSApp.appearance = model.settings.appearance.nsAppearance
                     model.windowDidAppear()
@@ -239,7 +238,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Uygulama "Birlikte Aç" ile başlatıldığında, ana pencere görünmeden önce gelen paketler.
     private var pendingURLs: [URL] = []
 
+    /// Hizmet sağlayıcı pencereyi beklemeden kaydedilir: Finder hizmeti uygulamayı arka planda başlattığında pencere
+    /// görünmeyebilir ve sistem hizmet kapısını 30 sn içinde bulamazsa isteği düşürür.
+    private lazy var finderService = FinderService { [weak self] urls in
+        guard let self else { return }
+        guard let model = self.model else {
+            self.pendingURLs = urls
+            return
+        }
+        model.handleDroppedURLs(urls)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.servicesProvider = finderService
         ChildProcessGuard.install()
         // Yeni derlemenin ilk açılışında Launch Services kaydı tazelenir (uygulama paketi türü, Finder servisi, simge).
         LaunchServicesRegistration.registerIfBuildChanged()
