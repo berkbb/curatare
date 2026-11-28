@@ -419,6 +419,21 @@ should_protect_path() {
                 "$HOME/.bash_history.bak"* | "$HOME/.zsh_history.bak"*)
                 return 0
                 ;;
+            # Chromium extension storage: settings, state, declarative rules and
+            # the MV3 service worker scripts. Mole Mac once offered Service
+            # Worker/ScriptCache and broke MV3 extensions. No rule lists these;
+            # this keeps a future glob from reaching them (Mole CLI (Windows)
+            # e4e29c99). Service Worker/CacheStorage stays cleanable.
+            */"Local Extension Settings" | */"Local Extension Settings/"* | \
+                */"Sync Extension Settings" | */"Sync Extension Settings/"* | \
+                */"Managed Extension Settings" | */"Managed Extension Settings/"* | \
+                */"Extension State" | */"Extension State/"* | \
+                */"Extension Rules" | */"Extension Rules/"* | \
+                */"Extension Scripts" | */"Extension Scripts/"* | \
+                */"Service Worker/ScriptCache" | */"Service Worker/ScriptCache/"* | \
+                */"Service Worker/Database" | */"Service Worker/Database/"*)
+                return 0
+                ;;
         esac
     fi
 
@@ -439,11 +454,18 @@ should_protect_path() {
     case "$path" in
         "$HOME/Library/Caches/Codex/Default/Cache/"* | \
             "$HOME/Library/Caches/Codex/Default/Code Cache/"* | \
-            "$HOME/Library/Caches/Codex/Default/Partitions/codex-browser-app/Cache/"* | \
-            "$HOME/Library/Caches/Codex/Default/Partitions/codex-browser-app/Code Cache/"* | \
             "$HOME/Library/Caches/Codex/codex-browser-app/Cache/"* | \
             "$HOME/Library/Caches/Codex/codex-browser-app/Code Cache/"*)
             _known_rebuildable_cache_path=true
+            ;;
+        "$HOME/Library/Caches/Codex/Default/Partitions/"*/*)
+            # One webview partition per MCP app sandbox plus codex-browser-app.
+            # Strip exactly one partition segment, so a Cache folder nested
+            # deeper, such as under Local Storage, keeps its protection.
+            local _codex_partition_leaf="${path#"$HOME/Library/Caches/Codex/Default/Partitions/"*/}"
+            case "$_codex_partition_leaf" in
+                "Cache/"* | "Code Cache/"*) _known_rebuildable_cache_path=true ;;
+            esac
             ;;
     esac
 
@@ -557,6 +579,36 @@ should_protect_path() {
             */.codex/cache/codex_app_directory | */.codex/cache/codex_app_directory/*)
             return 0
             ;;
+        # Claude Code keeps every conversation transcript, its file snapshots
+        # and the prompt history under ~/.claude. V1.36.3 aged out whole
+        # ~/.claude/projects folders as if they were logs; nothing there is
+        # rebuildable. Same three entries the Windows CLI protects, plus the
+        # exact ~/.claude root so a delete one level up cannot take them along;
+        # its other children (~/.claude/worktrees for purge) stay reachable.
+        # Character classes cover the case-insensitive APFS spellings.
+        "${HOME%/}"/.[Cc][Ll][Aa][Uu][Dd][Ee] | "${HOME%/}"/.[Cc][Ll][Aa][Uu][Dd][Ee]/ | \
+            */.[Cc][Ll][Aa][Uu][Dd][Ee]/[Pp][Rr][Oo][Jj][Ee][Cc][Tt][Ss] | \
+            */.[Cc][Ll][Aa][Uu][Dd][Ee]/[Pp][Rr][Oo][Jj][Ee][Cc][Tt][Ss]/* | \
+            */.[Cc][Ll][Aa][Uu][Dd][Ee]/[Ff][Ii][Ll][Ee]-[Hh][Ii][Ss][Tt][Oo][Rr][Yy] | \
+            */.[Cc][Ll][Aa][Uu][Dd][Ee]/[Ff][Ii][Ll][Ee]-[Hh][Ii][Ss][Tt][Oo][Rr][Yy]/* | \
+            */.[Cc][Ll][Aa][Uu][Dd][Ee]/[Hh][Ii][Ss][Tt][Oo][Rr][Yy].[Jj][Ss][Oo][Nn][Ll])
+            return 0
+            ;;
+        # The other AI tool stores Mole Mac's PathGuard refuses: plans, tasks,
+        # plugins, skills, memories, attachments, generated images and session
+        # archives are user data, not caches. No rule reaches them today.
+        */.claude/plans | */.claude/plans/* | */.claude/tasks | */.claude/tasks/* | \
+            */.claude/plugins | */.claude/plugins/* | */.claude/skills | */.claude/skills/* | \
+            */.claude/backups | */.claude/backups/* | */.claude/paste-cache | */.claude/paste-cache/* | \
+            */.codex/archived_sessions | */.codex/archived_sessions/* | \
+            */.codex/sqlite | */.codex/sqlite/* | */.codex/memories | */.codex/memories/* | \
+            */.codex/attachments | */.codex/attachments/* | \
+            */.codex/generated_images | */.codex/generated_images/* | \
+            */.codex/computer-use | */.codex/computer-use/* | */.codex/plugins | */.codex/plugins/* | \
+            */.grok/sessions | */.grok/sessions/* | \
+            */.gemini/antigravity | */.gemini/antigravity/* | */.gemini/tmp | */.gemini/tmp/*)
+            return 0
+            ;;
         # Bluetooth and WiFi configurations
         */ByHost/com.apple.bluetooth.* | */ByHost/com.apple.wifi.*)
             return 0
@@ -603,6 +655,7 @@ should_protect_path() {
         */Library/Caches/ms-playwright | */Library/Caches/ms-playwright/* | \
             */Library/Caches/camoufox | */Library/Caches/camoufox/* | \
             */Library/Caches/Cypress | */Library/Caches/Cypress/* | \
+            */.cache/puppeteer | */.cache/puppeteer/* | \
             */Library/Caches/app.cotypist.Cotypist | */Library/Caches/app.cotypist.Cotypist/* | \
             */Library/Caches/com.displaylink.DisplayLinkUserAgent | */Library/Caches/com.displaylink.DisplayLinkUserAgent/* | \
             */Library/Caches/com.lasersoft-imaging.SilverFast9 | */Library/Caches/com.lasersoft-imaging.SilverFast9/* | \
@@ -1159,7 +1212,7 @@ _mole_uninstall_embedded_bundle_ids() {
             xpc | appex) ;;
             app)
                 case "$bundle_root" in
-                    "$app_path/Contents/Library/LoginItems/"*) ;;
+                    "$app_path/Contents/Library/LoginItems/"* | "$app_path/Contents/Preferences/"*) ;;
                     *) continue ;;
                 esac
                 ;;
@@ -1280,9 +1333,11 @@ _mole_app_family_sibling_installed() {
     return 1
 }
 
-# The base name an app's family shares: "Zed Nightly" and "Zed" are both "Zed".
+# The base name an app's family shares: "Zed Nightly" and "Zed" are both "Zed",
+# and so are "Alfred 4" and "Alfred 5" (#2027). This list only narrows what an
+# uninstall takes, so a release number counts without bundle evidence.
 _mole_app_family_suffixes="Nightly|Beta|Alpha|Dev|Canary|Preview|Insider|Edge|Stable|Release|RC|LTS"
-_mole_app_family_suffixes+="|Developer Edition|Technology Preview"
+_mole_app_family_suffixes+="|Developer Edition|Technology Preview|[0-9]+"
 
 # Print the lowercase name leaves ("zed", "zed-nightly"...) of the family that
 # another installed build still uses, or nothing when no other build is
@@ -1351,6 +1406,21 @@ find_app_files() {
     version_suffixes+="|Developer Edition|Technology Preview"
     if [[ "$app_name" =~ ^(.+)[[:space:]]+(${version_suffixes})$ ]]; then
         base_name="${BASH_REMATCH[1]}"
+    fi
+    # "Alfred 4.app" writes to "Application Support/Alfred", its CFBundleName
+    # (#2027). A trailing release number is dropped only when the bundle itself
+    # names the shorter product; a file name alone proves nothing.
+    if [[ "$base_name" == "$app_name" && -n "$app_path" &&
+        "$app_name" =~ ^(.+)[[:space:]]+[0-9]+$ ]]; then
+        local numbered_base="${BASH_REMATCH[1]}" bundle_short_name=""
+        if [[ -f "$app_path/Contents/Info.plist" ]]; then
+            bundle_short_name=$(/usr/bin/plutil -extract CFBundleName raw \
+                "$app_path/Contents/Info.plist" 2> /dev/null) || bundle_short_name=""
+        fi
+        if [[ "$bundle_short_name" == "$numbered_base" ]] &&
+            ! _mole_uninstall_is_common_app_name "$numbered_base"; then
+            base_name="$numbered_base"
+        fi
     fi
     local base_lowercase=$(echo "$base_name" | /usr/bin/tr '[:upper:]' '[:lower:]') # "Zed" -> "zed"
 

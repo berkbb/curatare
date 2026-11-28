@@ -1,4 +1,4 @@
-version=1.70.0
-tag=V1.70.0
-source=https://github.com/tw93/Mole/archive/refs/tags/V1.70.0.tar.gz
-sha256=38e100862d8648c9afbe0ce78d328c1934c2774ced63ea7e6d8ecc35de377d60
+version=1.75.0
+tag=V1.75.0
+source=https://github.com/tw93/Mole/archive/refs/tags/V1.75.0.tar.gz
+sha256=120a3ebaf9102a64c1ae12ee1fd3bac34db2b6380ac58993dafb2c18c5862594

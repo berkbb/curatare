@@ -100,6 +100,10 @@ clean_tool_cache() {
         fi
         [[ $size_rc -eq 0 ]] || size_before_kb=""
         "$@" > /dev/null 2>&1 || command_rc=$?
+        # Record a successful owner cleanup before result sizing can be interrupted.
+        if [[ $command_rc -eq 0 && "${1:-}" != ":" ]]; then
+            log_operation "${MOLE_CURRENT_COMMAND:-clean}" "REMOVED" "${cache_path:-$description}" "owner command: $description"
+        fi
         local freed_kb=0 after_rc=0
         if [[ $command_rc -eq 0 && -n "$size_before_kb" ]]; then
             local size_after_kb=0
@@ -122,13 +126,7 @@ clean_tool_cache() {
                 echo -e "  ${GREEN}${ICON_SUCCESS}${NC} $description"
             fi
             note_activity
-            # The owner command changed the Mac, so it gets an operations.log
-            # row like every other sink. A ":" placeholder changed nothing.
-            if [[ "${1:-}" != ":" ]]; then
-                log_operation "${MOLE_CURRENT_COMMAND:-clean}" "REMOVED" "${cache_path:-$description}" "owner command: $description"
-            fi
-            # Ctrl-C while measuring the result reaches only the measuring
-            # child; the command already ran, so record it, then stop.
+            # Preserve an interruption reported by the sizing child.
             if mole_rc_signal "$after_rc"; then
                 _mole_record_clean_cancellation "$after_rc" "$description"
                 return "$after_rc"
@@ -356,6 +354,7 @@ clean_github_cli_cache() {
     if [[ $clear_status -eq 0 ]]; then
         echo -e "  ${GREEN}${ICON_SUCCESS}${NC} GitHub CLI cache"
         note_activity
+        log_operation "${MOLE_CURRENT_COMMAND:-clean}" "REMOVED" "$cache_path" "owner command: GitHub CLI cache"
         return 0
     fi
     if mole_rc_timeout_or_signal "$clear_status"; then
@@ -918,7 +917,11 @@ clean_clang_module_cache() {
     local resolver_rc=0
     darwin_user_cache=$(mole_darwin_user_cache_root) || resolver_rc=$?
     if [[ $resolver_rc -ne 0 ]]; then
-        mole_rc_timeout_or_signal "$resolver_rc" && return "$resolver_rc"
+        if mole_rc_timeout "$resolver_rc"; then
+            debug_log "Skipping Clang module cache: DARWIN_USER_CACHE_DIR lookup timed out"
+            return 0
+        fi
+        mole_rc_signal "$resolver_rc" && return "$resolver_rc"
         return 0
     fi
 
@@ -1062,7 +1065,11 @@ _run_go_cache_clean_bound() {
         return 1
     fi
 
-    local -a command_args=(env "$cache_kind=$physical_root" go clean)
+    # GOFLAGS is pinned to the harmless -modcacherw because `go clean` honors
+    # it: a `-modcache` or `-fuzzcache` exported or saved with `go env -w` would
+    # empty a cache whose root was never checked above, and an empty value does
+    # not override the saved one.
+    local -a command_args=(env GOFLAGS=-modcacherw "$cache_kind=$physical_root" go clean)
     if [[ "$owner_dry_run" == "true" ]]; then
         command_args+=(-n)
     fi
@@ -1154,6 +1161,10 @@ clean_go_cache_root() {
         "$lexical_parent" "$lexical_parent_id" "$lexical_target_id" \
         "$physical_parent" "$physical_parent_id" "$physical_target_id" \
         "$cache_kind" "$clean_flag" "$DRY_RUN" || command_status=$?
+    # Record the completed cleanup before measuring the remaining cache.
+    if [[ "$DRY_RUN" != "true" && $command_status -eq 0 ]]; then
+        log_operation "${MOLE_CURRENT_COMMAND:-clean}" "REMOVED" "$cache_root" "owner command: $display_name"
+    fi
     local after_rc=0
     if [[ "$DRY_RUN" != "true" && $command_status -eq 0 && -n "$size_before_kb" ]]; then
         local size_after_kb=0
@@ -1301,8 +1312,7 @@ resolve_tool_home() {
 
     if [[ -n "$env_value" && "$env_value" == /* ]]; then
         case "$env_value" in
-            *'/../'* | */.. | .. | *$'\n'* | *$'\r'*)
-                ;;
+            *'/../'* | */.. | .. | *$'\n'* | *$'\r'*) ;;
             *)
                 printf '%s\n' "${env_value%/}"
                 return 0
@@ -1401,6 +1411,51 @@ clean_rust_dependency_cache_root() {
         "$display_name" \
         "$cache_root"/* \
         "$display_name"
+}
+
+# Instruments leaves instruments<token>.ktrace in the per-user Darwin temp
+# root when a recording is closed without saving (one report: 14 files, 9.0
+# GB). Only that exact name directly in the getconf temp root, a regular file
+# with one link owned by the user, a day old, and only while Instruments is
+# not running; an unknown process state keeps them. Mole Mac's
+# InstrumentsTracePolicy uses the same shape and age.
+clean_instruments_unsaved_traces() {
+    local root resolved entry name token mtime now links
+    root=$(_mole_darwin_user_temp_dir) || return 0
+    [[ -n "$root" && -d "$root" && ! -L "${root%/}" ]] || return 0
+    resolved=$(cd -P "$root" 2> /dev/null && pwd) || return 0
+    local -a traces=()
+    now=$(get_epoch_seconds)
+    [[ "$now" =~ ^[0-9]+$ ]] || return 0
+    for entry in "$resolved"/instruments*.ktrace; do
+        [[ -f "$entry" && ! -L "$entry" && -O "$entry" ]] || continue
+        name="${entry##*/}"
+        token="${name#instruments}"
+        token="${token%.ktrace}"
+        [[ ${#token} -ge 1 && ${#token} -le 64 && "$token" =~ ^[A-Za-z0-9]+$ ]] || continue
+        links=$("$STAT_BSD" -f %l "$entry" 2> /dev/null) || continue
+        [[ "$links" == "1" ]] || continue
+        mtime=$(get_file_mtime "$entry")
+        [[ "$mtime" =~ ^[0-9]+$ && $mtime -gt 0 && $mtime -le $now && $((now - mtime)) -ge 86400 ]] || continue
+        traces+=("$entry")
+    done
+    [[ ${#traces[@]} -gt 0 ]] || return 0
+    local state=0
+    _instruments_running || state=$?
+    if [[ $state -ne 1 ]]; then
+        debug_log "Keeping Instruments traces, Instruments is running or its state is unknown"
+        return 0
+    fi
+    # The guard asks again after sizing and at the final sink.
+    local rc=0
+    _dev_safe_clean_process_guarded _instruments_running "Instruments" "Instruments unsaved traces" \
+        "${traces[@]}" "Instruments unsaved traces" || rc=$?
+    [[ $rc -eq 1 ]] && return 0
+    return "$rc"
+}
+
+_instruments_running() {
+    mole_pgrep_any -x Instruments -f '/Instruments[.]app/'
 }
 
 # Rust/cargo caches. Honor CARGO_HOME / RUSTUP_HOME when they point at a
@@ -1700,12 +1755,15 @@ clean_dev_nix() {
     command -v nix-store > /dev/null 2>&1 || return 0
     clean_tool_cache "Nix store garbage" "/nix/store" run_with_timeout "$MOLE_TIMEOUT_PKG_CLEANUP_SEC" nix-store --gc || return $?
 }
-# Cloud CLI caches.
+# Cloud CLI caches. ~/.aws/cli/cache stays: it holds the temporary credentials
+# of assumed roles and SSO sessions, and removing it signs the user out. For
+# the same reason only kubectl's own discovery and HTTP caches go from
+# ~/.kube/cache: credential plugins keep their tokens beside them (kubelogin's
+# oidc-login, Azure kubelogin, aws-iam-authenticator).
 clean_dev_cloud() {
     clean_github_cli_cache || return $?
-    safe_clean ~/.kube/cache/* "Kubernetes cache"
+    safe_clean ~/.kube/cache/discovery ~/.kube/cache/http "Kubernetes cache"
     safe_clean ~/.local/share/containers/storage/tmp/* "Container storage temp"
-    safe_clean ~/.aws/cli/cache/* "AWS CLI cache"
     safe_clean ~/.config/gcloud/logs/* "Google Cloud logs"
     safe_clean ~/.azure/logs/* "Azure CLI logs"
 }
@@ -1733,10 +1791,20 @@ check_android_ndk() {
     check_multiple_versions "$ndk_dir" "Android NDK versions" "$newest"
 }
 
+_xcode_ensure_sudo_session() {
+    has_sudo_session && return 0
+    local auth_rc=0
+    mole_report_program_status blocked auth
+    ensure_sudo_session "$1" || auth_rc=$?
+    mole_report_program_status working
+    return "$auth_rc"
+}
+
 clean_xcode_documentation_cache() {
     # Honor the command-wide choice before scanning or requesting credentials.
     [[ "${SYSTEM_CLEAN:-true}" == "true" ]] || return 0
-    local doc_cache_root="${MOLE_XCODE_DOCUMENTATION_CACHE_DIR:-/Library/Developer/Xcode/DocumentationCache}"
+    local doc_cache_root
+    doc_cache_root=$(mole_test_path_override MOLE_XCODE_DOCUMENTATION_CACHE_DIR /Library/Developer/Xcode/DocumentationCache)
     [[ -d "$doc_cache_root" ]] || return 0
 
     local -a index_entries=()
@@ -1833,12 +1901,10 @@ clean_xcode_documentation_cache() {
         return 0
     fi
 
-    if ! has_sudo_session; then
-        if ! ensure_sudo_session "Cleaning Xcode documentation cache requires admin access"; then
-            echo -e "  ${GRAY}${ICON_WARNING}${NC} Xcode documentation cache · skipped (sudo denied)"
-            note_activity
-            return 0
-        fi
+    if ! _xcode_ensure_sudo_session "Cleaning Xcode documentation cache requires admin access"; then
+        echo -e "  ${GRAY}${ICON_WARNING}${NC} Xcode documentation cache · skipped (sudo denied)"
+        note_activity
+        return 0
     fi
 
     local removed_count=0
@@ -2122,7 +2188,8 @@ _xcode_safe_clean_guarded() {
 }
 
 clean_xcode_xctest_devices() {
-    local xctest_devices_dir="${MOLE_XCODE_XCTEST_DEVICES_DIR:-$HOME/Library/Developer/XCTestDevices}"
+    local xctest_devices_dir
+    xctest_devices_dir=$(mole_test_path_override MOLE_XCODE_XCTEST_DEVICES_DIR "$HOME/Library/Developer/XCTestDevices")
     [[ -d "$xctest_devices_dir" ]] || return 0
 
     # Preserve safe_clean's skip accounting while checking eligibility before
@@ -2179,7 +2246,8 @@ clean_xcode_xctest_devices() {
 clean_xcode_system_coresimulator_caches() {
     # Honor the command-wide choice before scanning or requesting credentials.
     [[ "${SYSTEM_CLEAN:-true}" == "true" ]] || return 0
-    local cache_root="${MOLE_XCODE_SYSTEM_CORESIMULATOR_CACHE_DIR:-/Library/Developer/CoreSimulator/Caches}"
+    local cache_root
+    cache_root=$(mole_test_path_override MOLE_XCODE_SYSTEM_CORESIMULATOR_CACHE_DIR /Library/Developer/CoreSimulator/Caches)
     [[ -d "$cache_root" ]] || return 0
 
     local -a cache_entries=()
@@ -2277,12 +2345,10 @@ clean_xcode_system_coresimulator_caches() {
         return 0
     fi
 
-    if ! has_sudo_session; then
-        if ! ensure_sudo_session "Cleaning Xcode Simulator system cache requires admin access"; then
-            echo -e "  ${YELLOW}${ICON_WARNING}${NC} Xcode Simulator system cache · skipped (sudo denied)"
-            note_activity
-            return 0
-        fi
+    if ! _xcode_ensure_sudo_session "Cleaning Xcode Simulator system cache requires admin access"; then
+        echo -e "  ${YELLOW}${ICON_WARNING}${NC} Xcode Simulator system cache · skipped (sudo denied)"
+        note_activity
+        return 0
     fi
 
     local removed_count=0
@@ -2537,7 +2603,7 @@ clean_xcode_device_support() {
                         break
                     fi
                     if declare -f record_dry_run_cleanup_target > /dev/null 2>&1; then
-                        record_dry_run_cleanup_target "$stale_entry" "$entry_size_kb" 1 "$size_known" || continue
+                        mole_record_user_sink_dry_run_target "$stale_entry" "$entry_size_kb" 1 "$size_known" || continue
                     fi
                     preview_stale_dirs+=("$stale_entry")
                     stale_size_kb=$((stale_size_kb + entry_size_kb))
@@ -3152,6 +3218,8 @@ clean_dev_mobile() {
                         delete_output=$(_run_simctl "$MOLE_TIMEOUT_PKG_CLEANUP_SEC" delete unavailable 2>&1) || delete_exit_code=$?
 
                         if [[ $delete_exit_code -eq 0 ]]; then
+                            # Record the successful deletion before the recount can be interrupted.
+                            log_operation "${MOLE_CURRENT_COMMAND:-clean}" "REMOVED" "simctl delete unavailable" "owner command"
                             local recount_exit_code=0
                             unavailable_devices_output=$(_run_simctl "$MOLE_TIMEOUT_PKG_LIST_SEC" list devices unavailable 2> /dev/null) || recount_exit_code=$?
                             stop_section_spinner
@@ -3171,6 +3239,7 @@ clean_dev_mobile() {
                                 line_color=$(cleanup_result_color_kb "$unavailable_size_kb")
                                 if ((removed_unavailable > 0)); then
                                     echo -e "  ${line_color}${ICON_SUCCESS}${NC} Xcode unavailable simulators · removed ${removed_unavailable}, $(colorize_human_size "${unavailable_size_human}")"
+                                    mole_add_cleaned_row "$removed_unavailable" "$unavailable_size_kb"
                                 else
                                     echo -e "  ${line_color}${ICON_SUCCESS}${NC} Xcode unavailable simulators · cleanup completed, $(colorize_human_size "${unavailable_size_human}")"
                                 fi
@@ -4245,7 +4314,7 @@ _automation_browser_process_records() {
             command = $9
             for (i = 10; i <= NF; i++) command = command " " $i
         }
-        command ~ /playwright_chromiumdev_profile/ {
+        command ~ /(playwright_chromiumdev_profile|puppeteer_dev_chrome_profile|puppeteer_dev_firefox_profile)/ {
             print $1 "|" $4 " " $5 " " $6 " " $7 " " $8
         }'
 }
@@ -4291,7 +4360,9 @@ clean_dev_automation_browsers() {
     if [[ -n "$tmpdir" ]]; then
         local d now age_hours
         now=$(date +%s)
-        for d in "$tmpdir"playwright_chromiumdev_profile-*; do
+        for d in "$tmpdir"playwright_chromiumdev_profile-* \
+            "$tmpdir"puppeteer_dev_chrome_profile-* \
+            "$tmpdir"puppeteer_dev_firefox_profile-*; do
             [[ -d "$d" ]] || continue
             age_hours=$(((now - $("$STAT_BSD" -f %m "$d" 2> /dev/null || echo "$now")) / 3600))
             [[ "$age_hours" -ge 2 ]] || continue
@@ -4360,6 +4431,7 @@ clean_dev_ai_agents() {
     local -a agent_specs=(
         "$HOME/.local/share/claude/versions|Claude Code old version|$HOME/.local/bin/claude"
         "$HOME/.local/share/cursor-agent/versions|Cursor Agent old version|$HOME/.local/bin/cursor-agent"
+        "$HOME/Library/Application Support/Cursor/User/globalStorage/anysphere.cursor-agent-worker/agent-cli/.local/share/cursor-agent/versions|Cursor Agent old version|$HOME/Library/Application Support/Cursor/User/globalStorage/anysphere.cursor-agent-worker/agent-cli/.local/bin/cursor-agent"
         "$HOME/.copilot/pkg/universal|GitHub Copilot CLI old version|$HOME/.local/bin/copilot"
     )
 
@@ -4401,6 +4473,44 @@ clean_dev_ai_agents() {
     clean_claude_desktop_bundled_versions "$keep_previous"
 }
 
+dart_analysis_process_state() {
+    # The analyzer can run as a VM snapshot or an AOT executable. Keep the
+    # cache while any Dart runtime runs, including copies outside PATH.
+    mole_pgrep_any \
+        -x dart \
+        -x dartvm \
+        -x dartaotruntime \
+        -x dart_aot_runtime \
+        -x analysis_server \
+        -f '(^|/)analysis_server(_aot)?[.]dart[.]snapshot([[:space:]]|$)'
+}
+
+# Dart's createByteStore uses this leaf for rebuildable analysis data.
+# Keep .dartServer and its other children, including plugins and .analysis-cache.
+clean_dart_analysis_cache() {
+    local container_root="$HOME/.dartServer"
+    local cache_root="$container_root/.analysis-driver"
+    [[ -d "$container_root" && ! -L "$container_root" &&
+        -d "$cache_root" && ! -L "$cache_root" ]] || return 0
+
+    local -a candidates=()
+    local candidate
+    for candidate in "$cache_root"/* "$cache_root"/.[!.]* "$cache_root"/..?*; do
+        [[ -e "$candidate" || -L "$candidate" ]] || continue
+        [[ ! -L "$candidate" ]] || continue
+        candidates+=("$candidate")
+    done
+    [[ ${#candidates[@]} -gt 0 ]] || return 0
+
+    clean_guarded_dev_cache_root \
+        "$container_root" \
+        "$cache_root" \
+        dart_analysis_process_state \
+        "Dart" \
+        "Dart analysis cache" \
+        "${candidates[@]}"
+}
+
 # Other language tool caches.
 clean_dev_other_langs() {
     safe_clean ~/.composer/cache/* "PHP Composer cache (legacy)"
@@ -4411,12 +4521,13 @@ clean_dev_other_langs() {
     # build. Both stay off the delete path and are surfaced by
     # `check_large_file_candidates` (lib/clean/user.sh) for review instead.
     # safe_clean ~/.pub-cache/* "Dart Pub cache"
+    clean_dart_analysis_cache || return $?
     safe_clean ~/.cache/bazel/* "Bazel cache"
     safe_clean ~/.cache/zig/* "Zig cache"
     # DENO_DIR mixes remote imports with origin storage and downloaded runtime
     # payloads. The owner clean command resets the whole root, so Mole keeps it
     # review-only and the generic user-cache sweep excludes it as well.
-    clean_clang_module_cache
+    clean_clang_module_cache || return $?
 }
 # CI/CD and DevOps caches.
 clean_dev_cicd() {
@@ -4428,7 +4539,9 @@ clean_dev_cicd() {
     safe_clean ~/.cache/gitlab-runner/* "GitLab Runner cache"
     safe_clean ~/.github/cache/* "GitHub Actions cache"
     safe_clean ~/.circleci/cache/* "CircleCI cache"
-    safe_clean ~/.sonar/* "SonarQube cache"
+    # ~/.sonar is the SonarScanner user home: its downloads live in cache/,
+    # while ssl/ holds the truststore and keystore the user created.
+    safe_clean ~/.sonar/cache/* "SonarQube cache"
 }
 # Database tool caches.
 clean_dev_database() {
@@ -4439,9 +4552,107 @@ clean_dev_database() {
     safe_clean ~/Library/Caches/com.dbeaver.* "DBeaver cache"
     safe_clean ~/Library/Caches/com.redis.RedisInsight "Redis Insight cache"
 }
+postman_desktop_process_state() {
+    mole_pgrep_any \
+        -x Postman \
+        -f '/Postman[.]app/' \
+        -f '(^|/)Postman Helper([[:space:](]|$)'
+}
+
+# Retain the identities from discovery across owner probes and the final sink.
+postman_partition_cache_state() {
+    local process_state=0
+    postman_desktop_process_state || process_state=$?
+    [[ $process_state -eq 1 ]] || return "$process_state"
+
+    local guarded_path="${_MOLE_DEV_GUARDED_PATH:-}"
+    [[ -n "$guarded_path" ]] || return 1
+    local entry_index cache_index index
+    for entry_index in "${!_MOLE_POSTMAN_ENTRIES[@]}"; do
+        [[ "$guarded_path" == "${_MOLE_POSTMAN_ENTRIES[$entry_index]}" ]] || continue
+        cache_index="${_MOLE_POSTMAN_ENTRY_ROOTS[$entry_index]}"
+        codex_staging_physical_path "${_MOLE_POSTMAN_PATHS[$cache_index]}" "$_MOLE_POSTMAN_ROOT" any > /dev/null || return 2
+        for index in 0 "${_MOLE_POSTMAN_CONTAINERS[$cache_index]}" "$cache_index"; do
+            guarded_dev_cache_root_physical_path \
+                "${_MOLE_POSTMAN_PARENTS[$index]}" "${_MOLE_POSTMAN_PATHS[$index]}" > /dev/null || return 2
+            _mole_path_matches_identity "${_MOLE_POSTMAN_PATHS[$index]}" \
+                "${_MOLE_POSTMAN_PARENTS[$index]}" "${_MOLE_POSTMAN_PARENT_IDS[$index]}" \
+                "${_MOLE_POSTMAN_IDS[$index]}" || return 2
+        done
+        _mole_path_matches_identity "$guarded_path" "${_MOLE_POSTMAN_ENTRY_PARENTS[$entry_index]}" \
+            "${_MOLE_POSTMAN_IDS[$cache_index]}" "${_MOLE_POSTMAN_ENTRY_IDS[$entry_index]}" || return 2
+        _MOLE_SAFE_CLEAN_BOUND_PATH="$guarded_path"
+        _MOLE_SAFE_CLEAN_EXPECTED_PARENT="${_MOLE_POSTMAN_ENTRY_PARENTS[$entry_index]}"
+        _MOLE_SAFE_CLEAN_EXPECTED_PARENT_ID="${_MOLE_POSTMAN_IDS[$cache_index]}"
+        _MOLE_SAFE_CLEAN_EXPECTED_TARGET_ID="${_MOLE_POSTMAN_ENTRY_IDS[$entry_index]}"
+        return 1
+    done
+    return 2
+}
+
+# Each Postman partition is a Chromium session. Keep cookies, IndexedDB,
+# Local Storage, Service Worker data and every sibling outside these two caches.
+clean_postman_partition_caches() {
+    local _MOLE_POSTMAN_ROOT="$HOME/Library/Application Support/Postman"
+    local partitions="$_MOLE_POSTMAN_ROOT/Partitions"
+    codex_staging_physical_path "$partitions" "$_MOLE_POSTMAN_ROOT" any > /dev/null || return 0
+    guarded_dev_cache_root_physical_path "$_MOLE_POSTMAN_ROOT" "$partitions" > /dev/null || return 0
+    _mole_snapshot_path_identity "$partitions" || return 0
+    local -a _MOLE_POSTMAN_PATHS=("$partitions")
+    local -a _MOLE_POSTMAN_PARENTS=("$_MOLE_PATH_SNAPSHOT_PARENT")
+    local -a _MOLE_POSTMAN_PARENT_IDS=("$_MOLE_PATH_SNAPSHOT_PARENT_ID")
+    local -a _MOLE_POSTMAN_IDS=("$_MOLE_PATH_SNAPSHOT_TARGET_ID")
+    local -a _MOLE_POSTMAN_CONTAINERS=()
+    local -a _MOLE_POSTMAN_ENTRIES=()
+    local -a _MOLE_POSTMAN_ENTRY_IDS=()
+    local -a _MOLE_POSTMAN_ENTRY_PARENTS=()
+    local -a _MOLE_POSTMAN_ENTRY_ROOTS=()
+
+    local partition cache_root candidate partition_index cache_index
+    for partition in "$partitions"/* "$partitions"/.[!.]* "$partitions"/..?*; do
+        [[ -d "$partition" && ! -L "$partition" ]] || continue
+        _mole_snapshot_path_identity "$partition" || continue
+        partition_index=${#_MOLE_POSTMAN_PATHS[@]}
+        _MOLE_POSTMAN_PATHS+=("$partition")
+        _MOLE_POSTMAN_PARENTS+=("$_MOLE_PATH_SNAPSHOT_PARENT")
+        _MOLE_POSTMAN_PARENT_IDS+=("$_MOLE_PATH_SNAPSHOT_PARENT_ID")
+        _MOLE_POSTMAN_IDS+=("$_MOLE_PATH_SNAPSHOT_TARGET_ID")
+
+        for cache_root in "$partition/Cache" "$partition/Code Cache"; do
+            codex_staging_physical_path "$cache_root" "$_MOLE_POSTMAN_ROOT" any > /dev/null || continue
+            _mole_snapshot_path_identity "$cache_root" || continue
+            cache_index=${#_MOLE_POSTMAN_PATHS[@]}
+            _MOLE_POSTMAN_PATHS+=("$cache_root")
+            _MOLE_POSTMAN_PARENTS+=("$_MOLE_PATH_SNAPSHOT_PARENT")
+            _MOLE_POSTMAN_PARENT_IDS+=("$_MOLE_PATH_SNAPSHOT_PARENT_ID")
+            _MOLE_POSTMAN_IDS+=("$_MOLE_PATH_SNAPSHOT_TARGET_ID")
+            _MOLE_POSTMAN_CONTAINERS[cache_index]=$partition_index
+            for candidate in "$cache_root"/* "$cache_root"/.[!.]* "$cache_root"/..?*; do
+                [[ -e "$candidate" || -L "$candidate" ]] || continue
+                [[ ! -L "$candidate" ]] || continue
+                # Bind before sizing so a replacement entry cannot inherit approval.
+                _mole_snapshot_path_identity "$candidate" || continue
+                [[ "$_MOLE_PATH_SNAPSHOT_PARENT_ID" == "${_MOLE_POSTMAN_IDS[$cache_index]}" ]] || continue
+                _MOLE_POSTMAN_ENTRIES+=("$candidate")
+                _MOLE_POSTMAN_ENTRY_IDS+=("$_MOLE_PATH_SNAPSHOT_TARGET_ID")
+                _MOLE_POSTMAN_ENTRY_PARENTS+=("$_MOLE_PATH_SNAPSHOT_PARENT")
+                _MOLE_POSTMAN_ENTRY_ROOTS+=("$cache_index")
+            done
+        done
+    done
+    [[ ${#_MOLE_POSTMAN_ENTRIES[@]} -gt 0 ]] || return 0
+    local _MOLE_DEV_PROCESS_GUARD_UNKNOWN_REASON="process or cache path state unknown"
+    local clean_rc=0
+    _dev_safe_clean_process_guarded postman_partition_cache_state "Postman" "Postman partition caches" \
+        "${_MOLE_POSTMAN_ENTRIES[@]}" "Postman partition caches" || clean_rc=$?
+    [[ $clean_rc -eq 1 ]] && return 0
+    return "$clean_rc"
+}
+
 # API/debugging tool caches.
 clean_dev_api_tools() {
     safe_clean ~/Library/Caches/com.postmanlabs.mac/* "Postman cache"
+    clean_postman_partition_caches || return $?
     safe_clean ~/Library/Caches/com.konghq.insomnia/* "Insomnia cache"
     safe_clean ~/Library/Caches/com.tinyapp.TablePlus/* "TablePlus cache"
     safe_clean ~/Library/Caches/com.getpaw.Paw/* "Paw API cache"
@@ -4520,33 +4731,42 @@ clean_codex_desktop_caches() {
         return 0
     fi
 
-    # Measured on ChatGPT 26.727.40816: these six Chromium leaves reclaimed
-    # 313,860 KiB. Local Storage, IndexedDB, cookies, sessions, preferences, and
-    # every Application Support sibling are deliberate non-targets because they
-    # can hold durable state rather than rebuildable cache data.
+    # Measured on ChatGPT 26.727.40816: these Chromium leaves reclaimed
+    # hundreds of megabytes. Dynamic webview partitions (codex-browser-app,
+    # MCP sandboxes) live under Default/Partitions/. Local Storage, IndexedDB,
+    # cookies, sessions, preferences, and every Application Support sibling
+    # are deliberate non-targets because they can hold durable state rather
+    # than rebuildable cache data.
     local -a profiles=(
         "$cache_root/Default"
-        "$cache_root/Default/Partitions/codex-browser-app"
         "$cache_root/codex-browser-app"
     )
-    local -a leaves=("Cache" "Code Cache")
-    local -a cleanable_physical_leaves=()
-    local -a cleanable_leaf_labels=()
+    if [[ -d "$cache_root/Default/Partitions" ]]; then
+        local partition_dir
+        for partition_dir in "$cache_root/Default/Partitions"/*; do
+            [[ -d "$partition_dir" && ! -L "$partition_dir" ]] || continue
+            profiles+=("$partition_dir")
+        done
+    else
+        profiles+=("$cache_root/Default/Partitions/codex-browser-app")
+    fi
+    # Every profile and partition shares one row, so a Mac with many MCP
+    # sandboxes still reads as one Codex Desktop line, not one per partition.
+    local -a cache_targets=()
     local profile leaf physical_leaf
     for profile in "${profiles[@]}"; do
-        for leaf in "${leaves[@]}"; do
+        for leaf in "Cache" "Code Cache"; do
             physical_leaf=""
             if physical_leaf=$(codex_staging_physical_path "$profile/$leaf" "$cache_root" any); then
                 if mole_cleanup_targets_exist "$physical_leaf"/*; then
-                    cleanable_physical_leaves+=("$physical_leaf")
-                    cleanable_leaf_labels+=("$leaf")
+                    cache_targets+=("$physical_leaf"/*)
                 fi
             else
                 debug_log "Codex Desktop cache leaf skipped: $profile/$leaf"
             fi
         done
     done
-    [[ ${#cleanable_physical_leaves[@]} -gt 0 ]] || return 0
+    [[ ${#cache_targets[@]} -gt 0 ]] || return 0
 
     local process_state=0
     codex_desktop_process_state || process_state=$?
@@ -4560,15 +4780,10 @@ clean_codex_desktop_caches() {
         return 0
     fi
 
-    local cleanable_index
-    for ((cleanable_index = 0; cleanable_index < ${#cleanable_physical_leaves[@]}; cleanable_index++)); do
-        physical_leaf="${cleanable_physical_leaves[$cleanable_index]}"
-        leaf="${cleanable_leaf_labels[$cleanable_index]}"
-        _codex_desktop_safe_clean_guarded \
-            "Codex Desktop caches" \
-            "$physical_leaf"/* \
-            "Codex Desktop $leaf" || return 0
-    done
+    _codex_desktop_safe_clean_guarded \
+        "Codex Desktop caches" \
+        "${cache_targets[@]}" \
+        "Codex Desktop cache" || return 0
 }
 
 codex_sparkle_updater_running() {
@@ -5332,7 +5547,7 @@ clean_codex_crashpad_pending() {
         remove_rc=1
         if [[ "$dry_run_mode" == "true" ]]; then
             if declare -f record_dry_run_cleanup_target > /dev/null 2>&1; then
-                record_dry_run_cleanup_target "$file_path" "$file_size_kb" 1 true || continue
+                mole_record_user_sink_dry_run_target "$file_path" "$file_size_kb" 1 true || continue
             fi
             MOLE_DRY_RUN=1 safe_remove "$file_path" true "$file_size_kb" && remove_rc=0
         elif safe_remove "$file_path" true "$file_size_kb"; then
@@ -6125,17 +6340,18 @@ clean_agent_browser_old_chrome() {
 clean_dev_misc() {
     safe_clean ~/Library/Caches/com.unity3d.*/* "Unity cache"
     safe_clean ~/Library/Caches/com.mongodb.compass/* "MongoDB Compass cache"
-    safe_clean ~/Library/Caches/com.figma.Desktop/* "Figma cache"
     safe_clean ~/Library/Caches/com.github.GitHubDesktop/* "GitHub Desktop cache"
     safe_clean ~/Library/Caches/SentryCrash/* "Sentry crash reports"
     safe_clean ~/Library/Caches/KSCrash/* "KSCrash reports"
     safe_clean ~/Library/Caches/com.crashlytics.data/* "Crashlytics data"
     if [[ -d ~/Library/Application\ Support/Antigravity ]]; then
-        mole_safe_clean_app_cache "Antigravity" ~/Library/Application\ Support/Antigravity/Cache/* "Antigravity cache"
-        mole_safe_clean_app_cache "Antigravity" ~/Library/Application\ Support/Antigravity/Code\ Cache/* "Antigravity code cache"
-        mole_safe_clean_app_cache "Antigravity" ~/Library/Application\ Support/Antigravity/GPUCache/* "Antigravity GPU cache"
-        mole_safe_clean_app_cache "Antigravity" ~/Library/Application\ Support/Antigravity/DawnGraphiteCache/* "Antigravity Dawn cache"
-        mole_safe_clean_app_cache "Antigravity" ~/Library/Application\ Support/Antigravity/DawnWebGPUCache/* "Antigravity WebGPU cache"
+        mole_safe_clean_app_cache "Antigravity" \
+            ~/Library/Application\ Support/Antigravity/Cache/* \
+            ~/Library/Application\ Support/Antigravity/Code\ Cache/* \
+            ~/Library/Application\ Support/Antigravity/GPUCache/* \
+            ~/Library/Application\ Support/Antigravity/DawnGraphiteCache/* \
+            ~/Library/Application\ Support/Antigravity/DawnWebGPUCache/* \
+            "Antigravity cache"
     fi
     # Antigravity browser profile caches (~/.gemini)
     clean_antigravity_caches
@@ -6143,31 +6359,37 @@ clean_dev_misc() {
     clean_agent_browser_old_chrome
     # Filo (Electron)
     if [[ -d ~/Library/Application\ Support/Filo ]]; then
-        mole_safe_clean_app_cache "Filo" ~/Library/Application\ Support/Filo/production/Cache/* "Filo cache"
-        mole_safe_clean_app_cache "Filo" ~/Library/Application\ Support/Filo/production/Code\ Cache/* "Filo code cache"
-        mole_safe_clean_app_cache "Filo" ~/Library/Application\ Support/Filo/production/GPUCache/* "Filo GPU cache"
-        mole_safe_clean_app_cache "Filo" ~/Library/Application\ Support/Filo/production/DawnGraphiteCache/* "Filo Dawn cache"
-        mole_safe_clean_app_cache "Filo" ~/Library/Application\ Support/Filo/production/DawnWebGPUCache/* "Filo WebGPU cache"
+        mole_safe_clean_app_cache "Filo" \
+            ~/Library/Application\ Support/Filo/production/Cache/* \
+            ~/Library/Application\ Support/Filo/production/Code\ Cache/* \
+            ~/Library/Application\ Support/Filo/production/GPUCache/* \
+            ~/Library/Application\ Support/Filo/production/DawnGraphiteCache/* \
+            ~/Library/Application\ Support/Filo/production/DawnWebGPUCache/* \
+            "Filo cache"
     fi
     # Claude (Electron)
     if [[ -d ~/Library/Application\ Support/Claude ]]; then
-        mole_safe_clean_app_cache "Claude" ~/Library/Application\ Support/Claude/Cache/* "Claude cache"
-        mole_safe_clean_app_cache "Claude" ~/Library/Application\ Support/Claude/Code\ Cache/* "Claude code cache"
-        mole_safe_clean_app_cache "Claude" ~/Library/Application\ Support/Claude/GPUCache/* "Claude GPU cache"
-        mole_safe_clean_app_cache "Claude" ~/Library/Application\ Support/Claude/DawnGraphiteCache/* "Claude Dawn cache"
-        mole_safe_clean_app_cache "Claude" ~/Library/Application\ Support/Claude/DawnWebGPUCache/* "Claude WebGPU cache"
-        mole_safe_clean_app_cache "Claude" ~/Library/Application\ Support/Claude/sentry/* "Claude sentry cache"
+        mole_safe_clean_app_cache "Claude" \
+            ~/Library/Application\ Support/Claude/Cache/* \
+            ~/Library/Application\ Support/Claude/Code\ Cache/* \
+            ~/Library/Application\ Support/Claude/GPUCache/* \
+            ~/Library/Application\ Support/Claude/DawnGraphiteCache/* \
+            ~/Library/Application\ Support/Claude/DawnWebGPUCache/* \
+            ~/Library/Application\ Support/Claude/sentry/* \
+            "Claude cache"
     fi
     # Qoder (VS Code fork, Electron)
     if [[ -d ~/Library/Application\ Support/Qoder ]]; then
-        mole_safe_clean_app_cache "Qoder" ~/Library/Application\ Support/Qoder/Cache/* "Qoder cache"
-        mole_safe_clean_app_cache "Qoder" ~/Library/Application\ Support/Qoder/CachedData/* "Qoder cached data"
-        mole_safe_clean_app_cache "Qoder" ~/Library/Application\ Support/Qoder/CachedExtensionVSIXs/* "Qoder extension cache"
-        mole_safe_clean_app_cache "Qoder" ~/Library/Application\ Support/Qoder/Code\ Cache/* "Qoder code cache"
-        mole_safe_clean_app_cache "Qoder" ~/Library/Application\ Support/Qoder/GPUCache/* "Qoder GPU cache"
-        mole_safe_clean_app_cache "Qoder" ~/Library/Application\ Support/Qoder/DawnGraphiteCache/* "Qoder Dawn cache"
-        mole_safe_clean_app_cache "Qoder" ~/Library/Application\ Support/Qoder/DawnWebGPUCache/* "Qoder WebGPU cache"
-        mole_safe_clean_app_cache "Qoder" ~/Library/Application\ Support/Qoder/logs/* "Qoder logs"
+        mole_safe_clean_app_cache "Qoder" \
+            ~/Library/Application\ Support/Qoder/Cache/* \
+            ~/Library/Application\ Support/Qoder/CachedData/* \
+            ~/Library/Application\ Support/Qoder/CachedExtensionVSIXs/* \
+            ~/Library/Application\ Support/Qoder/Code\ Cache/* \
+            ~/Library/Application\ Support/Qoder/GPUCache/* \
+            ~/Library/Application\ Support/Qoder/DawnGraphiteCache/* \
+            ~/Library/Application\ Support/Qoder/DawnWebGPUCache/* \
+            ~/Library/Application\ Support/Qoder/logs/* \
+            "Qoder cache"
     fi
     # Prisma ORM engine binaries cache
     safe_clean ~/.cache/prisma/* "Prisma cache"
@@ -6196,9 +6418,17 @@ clean_dev_misc() {
     # Cursor Agent session logs (versions cleaned separately in clean_dev_ai_agents)
     if [[ -d "$HOME/.local/share/cursor-agent" ]]; then
         local cursor_logs_rc=0
-        safe_find_delete "$HOME/.local/share/cursor-agent" "*.log" "$MOLE_LOG_AGE_DAYS" "f" || cursor_logs_rc=$?
+        safe_find_delete "$HOME/.local/share/cursor-agent" "*.log" "$MOLE_LOG_AGE_DAYS" "f" "Cursor Agent logs" || cursor_logs_rc=$?
         if mole_rc_signal "$cursor_logs_rc"; then
             return "$cursor_logs_rc"
+        fi
+    fi
+    local cursor_worker_dir="$HOME/Library/Application Support/Cursor/User/globalStorage/anysphere.cursor-agent-worker"
+    if [[ -d "$cursor_worker_dir" && ! -L "$cursor_worker_dir" ]]; then
+        local cursor_worker_logs_rc=0
+        safe_find_delete "$cursor_worker_dir" "cursor-agent-worker-*.log" "$MOLE_LOG_AGE_DAYS" "f" "Cursor Agent worker logs" || cursor_worker_logs_rc=$?
+        if mole_rc_signal "$cursor_worker_logs_rc"; then
+            return "$cursor_worker_logs_rc"
         fi
     fi
     # Playwright browser revisions are hard-protected by should_protect_path,
@@ -6217,7 +6447,18 @@ clean_dev_misc() {
 clean_dev_shell() {
     # Git owns its transaction lock; config and history backups can be the
     # only remaining copy of user state. Neither is an automatic cache target.
-    safe_clean ~/.oh-my-zsh/cache/* "Oh My Zsh cache"
+    # completions/ is on fpath: an open shell autoloads _gh or _docker from it
+    # on the first Tab, so removing it breaks completion there (#2110).
+    local omz_entry
+    local -a omz_targets=()
+    for omz_entry in "$HOME/.oh-my-zsh/cache"/*; do
+        [[ -e "$omz_entry" || -L "$omz_entry" ]] || continue
+        [[ "${omz_entry##*/}" == "completions" ]] && continue
+        omz_targets+=("$omz_entry")
+    done
+    if [[ ${#omz_targets[@]} -gt 0 ]]; then
+        safe_clean "${omz_targets[@]}" "Oh My Zsh cache"
+    fi
     safe_clean ~/.cache/pre-commit/* "pre-commit cache"
 }
 # Network tool caches.
@@ -6310,6 +6551,7 @@ clean_developer_tools() {
 
     # GUI developer applications
     _run_developer_cleanup_step --strict clean_xcode_tools || return $?
+    _run_developer_cleanup_step clean_instruments_unsaved_traces || return $?
     _run_developer_cleanup_step clean_code_editors || return $?
 
     # Homebrew: only blanket-clean downloads/. Wiping api/ (JSON that needs a
