@@ -101,12 +101,29 @@ public final class TrashWatcher: @unchecked Sendable {
         lock.unlock()
 
         var events: [TrashedAppEvent] = []
+        guard !newlyAdded.isEmpty else { return events }
+        // Kurulu paketler her olayda taze taranır ve koruma kurallarına verilir: kardeş sürümlerin (ör. "Microsoft Edge" →
+        // "Microsoft Edge Dev") ve ortak grupların (Google, Microsoft) verisi Çöp'e atılan uygulamanın kalıntısı sayılmaz.
+        let installed = uninstaller.scanInstalledBundles(computeBundleSizes: false)
+        let protectionRules = ProtectionRules(
+            installedBundleIDs: Set(installed.map(\.bundleID)),
+            installedAppNames: Set(installed.map(\.name))
+        )
         for appName in newlyAdded.sorted() {
             let appURL = trashURL.appendingPathComponent(appName, isDirectory: true)
             guard let bundle = uninstaller.inspectBundle(at: appURL, kind: .application, computeSize: false) else {
                 continue
             }
-            let leftovers = uninstaller.discoverAssociatedFiles(for: bundle, includeBundleItself: false)
+            // Aynı kimlikli uygulama hâlâ kuruluysa (ör. güncelleyici eski kopyayı Çöp'e attıysa) verisi kalıntı değildir.
+            let trashedID = bundle.bundleID.lowercased()
+            if !trashedID.isEmpty, installed.contains(where: { $0.bundleID.lowercased() == trashedID }) {
+                continue
+            }
+            let leftovers = uninstaller.discoverAssociatedFiles(
+                for: bundle,
+                includeBundleItself: false,
+                protectionRules: protectionRules
+            )
             guard !leftovers.isEmpty else { continue }
             let event = TrashedAppEvent(trashedAppURL: appURL, bundle: bundle, orphanedFiles: leftovers)
             events.append(event)

@@ -230,48 +230,101 @@ public struct DatedTrashService: Sendable {
     }
 
     /// Tarihli Çöp klasöründeki öğeleri orijinal konumlarına geri yükler (`Geri Yükle`).
-    public func restoreBatch(id: String, overwriteExisting: Bool = false) throws -> Int {
+    ///
+    /// `overwriteExisting` açıkken hedefte duran (daha yeni) öğe kalıcı silinmez ve kayıtsız bırakılmaz: kendi tarihli
+    /// turuna taşınır ve Çöp Geçmişi'nde `displacedTitle` başlığıyla (verilmezse geri yüklenen turun başlığıyla) görünür.
+    public func restoreBatch(id: String, overwriteExisting: Bool = false, displacedTitle: String? = nil) throws -> Int {
         var batches = listBatches()
         guard let index = batches.firstIndex(where: { $0.id == id }) else {
             throw DatedTrashError.batchNotFound(id)
         }
         let manifest = batches[index]
-        let batchURL = URL(fileURLWithPath: manifest.batchDirectoryPath, isDirectory: true)
+        let batchURL = try validatedBatchURL(for: manifest)
         let fm = FileManager.default
         var restoredCount = 0
 
-        for record in manifest.items {
-            let trashedURL = batchURL.appendingPathComponent(record.trashedRelativePath)
-            guard fm.fileExists(atPath: trashedURL.path) else { continue }
-            let originalURL = URL(fileURLWithPath: record.originalPath)
-            if fm.fileExists(atPath: originalURL.path) {
-                if overwriteExisting {
-                    // Çakışan öğeyi bile kalıcı silmiyoruz; aynı batch içinde `.conflict` yanına alıyoruz.
-                    let backupURL = batchURL.appendingPathComponent(record.trashedRelativePath + ".conflict")
-                    try? fm.moveItem(at: originalURL, to: backupURL)
-                } else {
-                    throw DatedTrashError.restoreConflict(path: record.originalPath)
+        // Geri yüklemenin yerinden ettiği öğeler için gerektiğinde açılan ayrı tur.
+        var displacedBatch: (id: String, url: URL)?
+        var displacedRecords: [TrashedItemRecord] = []
+        let displacedDate = Date()
+        func registerDisplaced() {
+            guard let displacedBatch, !displacedRecords.isEmpty else { return }
+            let displaced = TrashBatchManifest(
+                id: displacedBatch.id,
+                createdAt: displacedDate,
+                title: displacedTitle ?? manifest.title,
+                batchDirectoryPath: displacedBatch.url.path,
+                items: displacedRecords,
+                totalBytes: displacedRecords.map(\.sizeBytes).saturatingSum()
+            )
+            if let data = try? Self.encoder.encode(displaced) {
+                try? data.write(to: displacedBatch.url.appendingPathComponent("manifest.json"), options: .atomic)
+            }
+            batches.insert(displaced, at: 0)
+        }
+
+        do {
+            for record in manifest.items {
+                // Güvenlik: kayıttaki göreli yol tur klasörünün dışına çıkıyorsa öğe atlanır.
+                guard let trashedURL = containedURL(relativePath: record.trashedRelativePath, in: batchURL),
+                      fm.fileExists(atPath: trashedURL.path) else { continue }
+                let originalURL = URL(fileURLWithPath: record.originalPath)
+                if fm.fileExists(atPath: originalURL.path) {
+                    guard overwriteExisting else {
+                        throw DatedTrashError.restoreConflict(path: record.originalPath)
+                    }
+                    // Çakışan öğe kalıcı silinmez; kayıtlı ve geri yüklenebilir kalması için kendi turuna taşınır.
+                    let target = displacedBatch ?? makeBatchDirectoryURL(date: displacedDate)
+                    displacedBatch = target
+                    let relPath = relativeStagingPath(for: originalURL.path)
+                    let backupURL = target.url.appendingPathComponent(relPath)
+                    let size = DiskSpace.size(of: originalURL)
+                    do {
+                        try fm.createDirectory(at: backupURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try fm.moveItem(at: originalURL, to: backupURL)
+                    } catch {
+                        throw DatedTrashError.restoreConflict(path: record.originalPath)
+                    }
+                    displacedRecords.append(TrashedItemRecord(
+                        originalPath: originalURL.path,
+                        trashedRelativePath: relPath,
+                        sizeBytes: size,
+                        category: record.category,
+                        bundleID: record.bundleID
+                    ))
+                }
+                try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.moveItem(at: trashedURL, to: originalURL)
+                restoredCount += 1
+
+                // launchd Servis Yönetimi: Geri yüklenen dosya LaunchAgent ise launchd'ye tekrar yükle (bootstrap)
+                if originalURL.pathExtension.lowercased() == "plist" && originalURL.path.contains("/LaunchAgents/") {
+                    LaunchdManager.loadJob(at: originalURL, isUserAgent: true)
                 }
             }
-            try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fm.moveItem(at: trashedURL, to: originalURL)
-            restoredCount += 1
 
-            // launchd Servis Yönetimi: Geri yüklenen dosya LaunchAgent ise launchd'ye tekrar yükle (bootstrap)
-            if originalURL.pathExtension.lowercased() == "plist" && originalURL.path.contains("/LaunchAgents/") {
-                LaunchdManager.loadJob(at: originalURL, isUserAgent: true)
+            // Çöp Finder'dan boşaltıldıysa geri yüklenecek bir şey kalmamıştır; turu "geri yüklendi" diye işaretleme.
+            if restoredCount == 0 && !manifest.items.isEmpty {
+                throw DatedTrashError.batchNotFound(id)
             }
+        } catch {
+            // Tur yarıda kesilse bile yerinden edilen öğeler kayda geçer.
+            if !displacedRecords.isEmpty {
+                registerDisplaced()
+                try? writeRegistry(batches)
+            }
+            throw error
         }
 
-        // Çöp Finder'dan boşaltıldıysa geri yüklenecek bir şey kalmamıştır; turu "geri yüklendi" diye işaretleme.
-        if restoredCount == 0 && !manifest.items.isEmpty {
+        // `registerDisplaced` başa bir tur ekleyebilir; geri yüklenen tur kimliğiyle yeniden bulunur.
+        registerDisplaced()
+        guard let restoredIndex = batches.firstIndex(where: { $0.id == id }) else {
             throw DatedTrashError.batchNotFound(id)
         }
-
-        batches[index].isRestored = true
+        batches[restoredIndex].isRestored = true
         try writeRegistry(batches)
         let manifestFile = batchURL.appendingPathComponent("manifest.json")
-        if let data = try? Self.encoder.encode(batches[index]) {
+        if let data = try? Self.encoder.encode(batches[restoredIndex]) {
             try? data.write(to: manifestFile, options: .atomic)
         }
         return restoredCount
@@ -285,19 +338,17 @@ public struct DatedTrashService: Sendable {
             throw DatedTrashError.batchNotFound(id)
         }
         let manifest = batches[index]
-        let batchURL = URL(fileURLWithPath: manifest.batchDirectoryPath, isDirectory: true)
-
-        // Güvenlik: Yalnızca ~/.Trash içindeki ve Curatare- ile başlayan dizinler temizlenebilir
-        guard batchURL.path.contains("/.Trash/Curatare-") || batchURL.lastPathComponent.hasPrefix("Curatare-") else {
-            throw DatedTrashError.cannotPurgeInvalidLocation(manifest.batchDirectoryPath)
-        }
+        // Güvenlik: Yalnızca Çöp kökünün doğrudan altındaki, Curatare- ile başlayan gerçek dizinler temizlenebilir
+        let batchURL = try validatedBatchURL(for: manifest)
 
         let fm = FileManager.default
+        let rescued = rescueLegacyConflicts(of: manifest.items, title: manifest.title, in: batchURL)
         if fm.fileExists(atPath: batchURL.path) {
             try fm.removeItem(at: batchURL)
         }
 
         batches.remove(at: index)
+        if let rescued { batches.insert(rescued, at: 0) }
         try writeRegistry(batches)
         return manifest
     }
@@ -311,23 +362,24 @@ public struct DatedTrashService: Sendable {
             throw DatedTrashError.batchNotFound(batchID)
         }
         let manifest = batches[index]
-        let batchURL = URL(fileURLWithPath: manifest.batchDirectoryPath, isDirectory: true)
-
-        guard batchURL.path.contains("/.Trash/Curatare-") || batchURL.lastPathComponent.hasPrefix("Curatare-") else {
-            throw DatedTrashError.cannotPurgeInvalidLocation(manifest.batchDirectoryPath)
-        }
+        let batchURL = try validatedBatchURL(for: manifest)
 
         let fm = FileManager.default
         var remainingItems: [TrashedItemRecord] = []
         var freedBytes: Int64 = 0
 
+        let rescued = rescueLegacyConflicts(
+            of: manifest.items.filter { itemIDs.contains($0.id) },
+            title: manifest.title,
+            in: batchURL
+        )
+        if let rescued { batches.insert(rescued, at: 0) }
+
         for item in manifest.items {
             if itemIDs.contains(item.id) {
-                let targetURL = batchURL.appendingPathComponent(item.trashedRelativePath)
-                let resolvedTarget = targetURL.resolvingSymlinksInPath().path
-                let resolvedBatch = batchURL.resolvingSymlinksInPath().path
                 // Güvenlik doğrulaması: Hedef dosya gerçekten batchURL içinde mi?
-                if resolvedTarget.hasPrefix(resolvedBatch) && fm.fileExists(atPath: targetURL.path) {
+                if let targetURL = containedURL(relativePath: item.trashedRelativePath, in: batchURL),
+                   fm.fileExists(atPath: targetURL.path) {
                     try? fm.removeItem(at: targetURL)
                 }
                 freedBytes += item.sizeBytes
@@ -341,7 +393,7 @@ public struct DatedTrashService: Sendable {
             if fm.fileExists(atPath: batchURL.path) {
                 try? fm.removeItem(at: batchURL)
             }
-            batches.remove(at: index)
+            batches.removeAll { $0.id == manifest.id }
             try writeRegistry(batches)
             return nil
         } else {
@@ -354,7 +406,9 @@ public struct DatedTrashService: Sendable {
                 totalBytes: max(0, manifest.totalBytes - freedBytes),
                 isRestored: manifest.isRestored
             )
-            batches[index] = updatedManifest
+            if let current = batches.firstIndex(where: { $0.id == manifest.id }) {
+                batches[current] = updatedManifest
+            }
             try writeRegistry(batches)
             let manifestFile = batchURL.appendingPathComponent("manifest.json")
             if let data = try? Self.encoder.encode(updatedManifest) {
@@ -378,10 +432,15 @@ public struct DatedTrashService: Sendable {
         var count = 0
         var totalBytes: Int64 = 0
 
+        // Eski sürümlerin tur içine bıraktığı kayıtsız `.conflict` öğeleri silinmez; kendi turlarında kayıtlı kalır.
+        var rescuedBatches: [TrashBatchManifest] = []
+
         for manifest in batches {
-            let batchURL = URL(fileURLWithPath: manifest.batchDirectoryPath, isDirectory: true)
-            if (batchURL.path.contains("/.Trash/Curatare-") || batchURL.lastPathComponent.hasPrefix("Curatare-")) &&
-               fm.fileExists(atPath: batchURL.path) {
+            // Güvenlik: kaydı Çöp kökünün doğrudan altındaki bir Curatare- klasörünü göstermeyen tur silinmez.
+            if let batchURL = try? validatedBatchURL(for: manifest), fm.fileExists(atPath: batchURL.path) {
+                if let rescued = rescueLegacyConflicts(of: manifest.items, title: manifest.title, in: batchURL) {
+                    rescuedBatches.append(rescued)
+                }
                 try? fm.removeItem(at: batchURL)
             }
             count += 1
@@ -389,33 +448,103 @@ public struct DatedTrashService: Sendable {
         }
 
         // Çöp dizininde kayıtlı olmayan yetim Curatare-* dizinlerini de temizle
+        let rescuedIDs = Set(rescuedBatches.map(\.id))
         if let entries = try? fm.contentsOfDirectory(at: trashRootURL, includingPropertiesForKeys: nil) {
-            for entry in entries where entry.lastPathComponent.hasPrefix("Curatare-") {
+            for entry in entries where entry.lastPathComponent.hasPrefix("Curatare-")
+                && !rescuedIDs.contains(entry.lastPathComponent) {
                 try? fm.removeItem(at: entry)
             }
         }
 
-        try writeRegistry([])
+        try writeRegistry(rescuedBatches)
         return (count, totalBytes)
     }
 
-    /// Kayıtlı ve `~/.Trash` içinde bulunan tüm `Curatare-*` turlarını yeniden eskiye sıralı döndürür.
+    /// Curatare'nin kendi kayıt defterindeki tüm `Curatare-*` turlarını yeniden eskiye sıralı döndürür.
+    ///
+    /// Güvenlik: Çöp'teki `Curatare-*/manifest.json` dosyaları okunmaz. O klasörü herkes (ör. açılıp Çöp'e atılan bir
+    /// arşiv) oluşturabilir; içindeki manifest silinecek klasörü ve geri yükleme hedeflerini belirleyemez. Tek kaynak
+    /// uygulamanın `Application Support` altındaki kayıt defteridir.
     public func listBatches() -> [TrashBatchManifest] {
         var byID: [String: TrashBatchManifest] = [:]
         if let data = try? Data(contentsOf: registryFileURL),
            let decoded = try? Self.decoder.decode([TrashBatchManifest].self, from: data) {
             for b in decoded { byID[b.id] = b }
         }
-        if let entries = try? FileManager.default.contentsOfDirectory(at: trashRootURL, includingPropertiesForKeys: nil) {
-            for entry in entries where entry.lastPathComponent.hasPrefix("Curatare-") {
-                let manifestFile = entry.appendingPathComponent("manifest.json")
-                if let data = try? Data(contentsOf: manifestFile),
-                   let decoded = try? Self.decoder.decode(TrashBatchManifest.self, from: data) {
-                    byID[decoded.id] = decoded
-                }
-            }
-        }
         return byID.values.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// Güvenlik: bir turun klasörü yalnızca Çöp kökünün doğrudan altındaki, `Curatare-` ile başlayan gerçek bir klasör
+    /// olabilir. Kayıttaki yol `..` içeriyorsa, başka bir yeri gösteriyorsa ya da klasör sembolik bağlantıysa reddedilir.
+    private func validatedBatchURL(for manifest: TrashBatchManifest) throws -> URL {
+        let invalid = DatedTrashError.cannotPurgeInvalidLocation(manifest.batchDirectoryPath)
+        let recorded = URL(fileURLWithPath: manifest.batchDirectoryPath, isDirectory: true)
+        let name = recorded.lastPathComponent
+        guard name.hasPrefix("Curatare-"),
+              !manifest.batchDirectoryPath.split(separator: "/").contains(".."),
+              recorded.deletingLastPathComponent().standardizedFileURL.path == trashRootURL.standardizedFileURL.path else {
+            throw invalid
+        }
+        let batchURL = trashRootURL.appendingPathComponent(name, isDirectory: true)
+        if let type = try? FileManager.default.attributesOfItem(atPath: batchURL.path)[.type] as? FileAttributeType,
+           type != .typeDirectory {
+            throw invalid
+        }
+        return batchURL
+    }
+
+    /// Güvenlik: tur içindeki bir öğenin yolunu yalnızca tur klasörünün içinde kalıyorsa döndürür. Mutlak yollar, `..`
+    /// bileşenleri ve tur dışına çıkan sembolik bağlantılı üst klasörler reddedilir (öğenin kendisi bağlantı olabilir).
+    private func containedURL(relativePath: String, in batchURL: URL) -> URL? {
+        let components = relativePath.split(separator: "/", omittingEmptySubsequences: false)
+        guard !relativePath.isEmpty, !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
+            return nil
+        }
+        let target = batchURL.appendingPathComponent(relativePath)
+        let resolvedBatch = batchURL.resolvingSymlinksInPath().path
+        let resolvedParent = target.deletingLastPathComponent().resolvingSymlinksInPath().path
+        guard resolvedParent == resolvedBatch || resolvedParent.hasPrefix(resolvedBatch + "/") else { return nil }
+        return target
+    }
+
+    /// Eski sürümler geri yüklemede yerinden ettikleri öğeyi tur içinde kayıtsız bir `<yol>.conflict` olarak bırakırdı.
+    /// Tur klasörü silinmeden önce bu öğeler kendi turlarına taşınır ve kayda geçecek manifest döndürülür; böylece hiç
+    /// listelenmemiş veri kalıcı silinmez. Kayıt defterine yazmak çağıranın işidir.
+    private func rescueLegacyConflicts(of items: [TrashedItemRecord], title: String, in batchURL: URL) -> TrashBatchManifest? {
+        let fm = FileManager.default
+        let date = Date()
+        var target: (id: String, url: URL)?
+        var records: [TrashedItemRecord] = []
+        for item in items {
+            guard let conflictURL = containedURL(relativePath: item.trashedRelativePath + ".conflict", in: batchURL),
+                  fm.fileExists(atPath: conflictURL.path) else { continue }
+            let batch = target ?? makeBatchDirectoryURL(date: date)
+            let destURL = batch.url.appendingPathComponent(item.trashedRelativePath)
+            let size = DiskSpace.size(of: conflictURL)
+            guard (try? fm.createDirectory(at: destURL.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil,
+                  (try? fm.moveItem(at: conflictURL, to: destURL)) != nil else { continue }
+            target = batch
+            records.append(TrashedItemRecord(
+                originalPath: item.originalPath,
+                trashedRelativePath: item.trashedRelativePath,
+                sizeBytes: size,
+                category: item.category,
+                bundleID: item.bundleID
+            ))
+        }
+        guard let target, !records.isEmpty else { return nil }
+        let rescued = TrashBatchManifest(
+            id: target.id,
+            createdAt: date,
+            title: title,
+            batchDirectoryPath: target.url.path,
+            items: records,
+            totalBytes: records.map(\.sizeBytes).saturatingSum()
+        )
+        if let data = try? Self.encoder.encode(rescued) {
+            try? data.write(to: target.url.appendingPathComponent("manifest.json"), options: .atomic)
+        }
+        return rescued
     }
 
     /// Kaynağın göreli yolunu (`user/...` veya `system/...`) üretir.

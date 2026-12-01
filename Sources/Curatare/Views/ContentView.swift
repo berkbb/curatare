@@ -8,6 +8,8 @@ public struct ContentView: View {
     @Bindable public var model: AppModel
     @Environment(\.openWindow) private var openWindow
     @State private var isDropTargeted = false
+    @State private var showingSmartDeleteReview = false
+    @State private var smartDeleteDeselectedIDs: Set<String> = []
 
     public init(model: AppModel) {
         self.model = model
@@ -277,6 +279,58 @@ public struct ContentView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
+    /// SmartDelete gözden geçirme listesi: her kalıntı yolu ve boyutuyla görünür, işareti kaldırılan taşınmaz.
+    private func smartDeleteReview(_ event: TrashedAppEvent) -> some View {
+        let selectable = event.orphanedFiles.filter { !$0.requiresSudo }
+        let selectedIDs = Set(selectable.map(\.id)).subtracting(smartDeleteDeselectedIDs)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(model.LF(.smartDeleteBannerTitle, event.bundle.name))
+                .font(.headline)
+            List(event.orphanedFiles) { file in
+                Toggle(isOn: Binding(
+                    get: { !file.requiresSudo && !smartDeleteDeselectedIDs.contains(file.id) },
+                    set: { isOn in
+                        if isOn {
+                            smartDeleteDeselectedIDs.remove(file.id)
+                        } else {
+                            smartDeleteDeselectedIDs.insert(file.id)
+                        }
+                    }
+                )) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(file.url.lastPathComponent)
+                            Text(file.url.path)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer()
+                        Text(DiskSpace.formatBytes(file.sizeBytes))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(file.requiresSudo)
+            }
+            .frame(width: 560, height: 280)
+            HStack {
+                Spacer()
+                Button(model.L(.buttonCancel), role: .cancel) {
+                    showingSmartDeleteReview = false
+                }
+                Button(model.L(.smartDeleteCleanButton)) {
+                    showingSmartDeleteReview = false
+                    model.acceptSmartDeleteEvent(selectedFileIDs: selectedIDs)
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(selectedIDs.isEmpty)
+            }
+        }
+        .padding(14)
+    }
+
     private func smartDeleteBanner(_ event: TrashedAppEvent) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "trash.badge.clock")
@@ -290,11 +344,16 @@ public struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            // Tek tıkla taşıma yok: düğme önce taşınacak dosyaların işaretlenebilir listesini gösterir.
             Button(model.L(.smartDeleteCleanButton)) {
-                model.acceptSmartDeleteEvent()
+                smartDeleteDeselectedIDs = []
+                showingSmartDeleteReview = true
             }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
+            .popover(isPresented: $showingSmartDeleteReview, arrowEdge: .bottom) {
+                smartDeleteReview(event)
+            }
             Button(model.L(.smartDeleteDismissButton)) {
                 model.dismissSmartDeleteEvent()
             }

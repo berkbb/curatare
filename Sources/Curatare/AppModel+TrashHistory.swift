@@ -62,7 +62,11 @@ extension AppModel {
 
     public func restoreTrashBatch(_ batch: TrashBatchManifest) {
         do {
-            let count = try trashService.restoreBatch(id: batch.id, overwriteExisting: true)
+            let count = try trashService.restoreBatch(
+                id: batch.id,
+                overwriteExisting: true,
+                displacedTitle: L(.trashTitleRestoreDisplaced)
+            )
             trashBatches = trashService.listBatches()
             if settings.playSoundEffects {
                 AppSoundEffects.playRestoreSound()

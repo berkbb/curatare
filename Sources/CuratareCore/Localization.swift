@@ -283,6 +283,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case engineVersionUnknown
     case trashTitleEcosystem, trashTitleLibraryAudit, trashTitleDevAI, trashTitleBrowserCaches, trashTitleUninstall
     case trashTitleSavedState, trashTitleDiagnosticReports, trashTitleMailEnvelopeIndex, trashTitleDuplicateDownloads
+    case trashTitleRestoreDisplaced
     case scanAppleMailDownloads, scanIOSBackup, scanQuickTimeAutosave, scanXcodeArchives, scanServiceWorkerCache
     // Çekirdek katmanın ürettiği tarama açıklamaları, koruma gerekçeleri ve denetim bulguları
     case scanExpDiskHTTPWebCache, scanExpOfflineServiceWorkerCacheStorage, scanExpOfflineSiteStorageBlobBrowser, scanExpOrphanedSafariTemporaryCookieWrite, scanExpCachedAttachmentsOpenedFromApple, scanExpLocalIPhoneIPadDeviceBackup

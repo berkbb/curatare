@@ -588,6 +588,7 @@
 "trashTitleDiagnosticReports" = "Diagnostic Reports Cleanup";
 "trashTitleMailEnvelopeIndex" = "Apple Mail Envelope Index Reset";
 "trashTitleDuplicateDownloads" = "Duplicate Downloads Cleanup";
+"trashTitleRestoreDisplaced" = "Items Replaced by a Restore";
 "scanAppleMailDownloads" = "Apple Mail Downloads";
 "scanIOSBackup" = "iOS Backup (%@)";
 "scanQuickTimeAutosave" = "QuickTime Autosave Information";

@@ -34,9 +34,10 @@ public struct AppRelease: Sendable, Equatable {
         self.notes = notes
     }
 
-    /// Sürüm uygulama içinde indirilip doğrulanabilir mi? (indirme adresi ve en az bir doğrulama dosyası)
+    /// Sürüm uygulama içinde indirilip doğrulanabilir mi? (indirme adresi ve Ed25519 imza dosyası; `SHA256SUMS.txt`
+    /// tek başına yetmez, çünkü onu sürümü yayımlayan herkes üretebilir)
     public var canDownloadAndVerify: Bool {
-        dmgURL != nil && (signatureURL != nil || checksumsURL != nil)
+        dmgURL != nil && signatureURL != nil
     }
 }
 
@@ -304,7 +305,8 @@ public enum AppUpdater {
         }
     }
 
-    /// Sürüm arşivini geçici bir dosyaya indirir; varsa SHA-256 özetini ve Ed25519 `.sig` imzasını doğruladıktan sonra hedef klasöre taşır.
+    /// Sürüm arşivini geçici bir dosyaya indirir; Ed25519 `.sig` imzasını (zorunlu) ve varsa SHA-256 özetini (ek denetim)
+    /// doğruladıktan sonra hedef klasöre taşır. İmza dosyası olmayan sürüm reddedilir.
     /// Dosyayı uygulama kendisi indirdiği için karantina özniteliği taşımaz; bütünlük denetimi yalnızca bu doğrulamadır.
     public static func downloadAndVerify(
         release: AppRelease,
@@ -315,8 +317,12 @@ public enum AppUpdater {
         guard let downloadURL = release.dmgURL else {
             throw VerifiedDownloadError.noDownloadURL
         }
-        guard release.signatureURL != nil || release.checksumsURL != nil else {
+        // Ed25519 imzası zorunludur; yalnızca `SHA256SUMS.txt` taşıyan sürüm indirilmeden reddedilir.
+        guard let signatureURL = release.signatureURL else {
             throw VerifiedDownloadError.missingVerificationMetadata
+        }
+        guard let publicKey = publicKeyOverride ?? UpdateSignature.bundledPublicKey, !publicKey.isEmpty else {
+            throw VerifiedDownloadError.missingPublicKey
         }
 
         let fm = FileManager.default
@@ -358,26 +364,17 @@ public enum AppUpdater {
             checksumVerified = true
         }
 
-        if let signatureURL = release.signatureURL {
-            guard let publicKey = publicKeyOverride ?? UpdateSignature.bundledPublicKey, !publicKey.isEmpty else {
-                throw VerifiedDownloadError.missingPublicKey
-            }
-            let (sigData, sigResponse) = try await session.data(from: signatureURL)
-            let sigStatus = (sigResponse as? HTTPURLResponse)?.statusCode ?? 200
-            guard (200..<300).contains(sigStatus) else {
-                throw VerifiedDownloadError.downloadFailed(sigStatus)
-            }
-            let sigText = String(decoding: sigData, as: UTF8.self)
-            let isValid = try UpdateSignature.isValid(fileURL: stagedFileURL, signatureBase64: sigText, publicKeyBase64: publicKey)
-            guard isValid else {
-                throw VerifiedDownloadError.signatureInvalid
-            }
-            signatureVerified = true
+        let (sigData, sigResponse) = try await session.data(from: signatureURL)
+        let sigStatus = (sigResponse as? HTTPURLResponse)?.statusCode ?? 200
+        guard (200..<300).contains(sigStatus) else {
+            throw VerifiedDownloadError.downloadFailed(sigStatus)
         }
-
-        guard checksumVerified || signatureVerified else {
-            throw VerifiedDownloadError.missingVerificationMetadata
+        let sigText = String(decoding: sigData, as: UTF8.self)
+        let isValid = try UpdateSignature.isValid(fileURL: stagedFileURL, signatureBase64: sigText, publicKeyBase64: publicKey)
+        guard isValid else {
+            throw VerifiedDownloadError.signatureInvalid
         }
+        signatureVerified = true
 
         try fm.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
         let finalURL = destinationDirectory.appendingPathComponent(fileName)

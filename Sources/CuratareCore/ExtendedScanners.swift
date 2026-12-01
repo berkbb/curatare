@@ -452,8 +452,19 @@ public struct ExtendedScanners: Sendable {
 
                 var hasTracked = false
                 if hasGit, fm.fileExists(atPath: repo.appendingPathComponent(".git").path) {
-                    let runner = CommandRunner(executableURL: gitURL)
-                    if let res = try? await runner.run(["-C", repo.path, "ls-files", rel], timeout: 5),
+                    // Depo güvenilmez olabilir (ör. `.git` klasörüyle gelen bir arşiv): `git ls-files` deponun kendi
+                    // `core.fsmonitor` komutunu çalıştırır. Komut satırı ayarı onu kapatır, sistem ve kullanıcı
+                    // yapılandırması okunmaz, süreç ağa çıkamayan ve yazamayan korumalı alanda çalışır.
+                    let runner = CommandRunner(
+                        executableURL: gitURL,
+                        sandbox: SandboxProfile(writableDirectories: [], allowsSubprocessExec: true),
+                        environmentOverrides: ["GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"]
+                    )
+                    let gitArguments = [
+                        "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                        "-C", repo.path, "ls-files", rel,
+                    ]
+                    if let res = try? await runner.run(gitArguments, timeout: 5),
                        res.exitCode == 0,
                        !res.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         hasTracked = true

@@ -27,6 +27,11 @@ private let repository = "berkbb/curatare-mac-universal"
     let bare = try AppUpdater.parseRelease(from: json(["Curatare-9.9.0.dmg"]), repository: repository)
     #expect(bare.signatureURL == nil && bare.checksumsURL == nil)
     #expect(!bare.canDownloadAndVerify)
+
+    // Yalnızca SHA256SUMS taşıyan sürüm uygulama içinde indirilemez: Ed25519 imzası zorunludur.
+    let checksumOnly = try AppUpdater.parseRelease(from: json(["Curatare-9.9.0.dmg", "SHA256SUMS.txt"]), repository: repository)
+    #expect(checksumOnly.checksumsURL != nil && checksumOnly.signatureURL == nil)
+    #expect(!checksumOnly.canDownloadAndVerify)
 }
 
 /// Ağ yerine sabit yanıtlar döndürür; yalnızca `updateDownloadIsVerifiedBeforeItReachesTheDestination` kullanır.
@@ -117,5 +122,9 @@ private final class MockUpdateURLProtocol: URLProtocol {
     MockUpdateURLProtocol.responses[dmgURL] = (404, Data())
     await expectRejected(.downloadFailed(404), full)
     await expectRejected(.missingVerificationMetadata, release(sig: nil, sums: nil))
+
+    // İmzasız sürüm: arşiv ve SHA256SUMS tutarlı olsa bile (ikisini de sürümü yayımlayan üretebilir) reddedilir.
+    MockUpdateURLProtocol.responses = [dmgURL: (200, payload), sumURL: (200, checksums)]
+    await expectRejected(.missingVerificationMetadata, release(sig: nil))
     await expectRejected(.noDownloadURL, release(dmg: nil))
 }

@@ -43,12 +43,14 @@ public struct EngineInfo: Sendable, Equatable {
 /// Sistemde veya uygulama paketinde `mole` motorunu bulur.
 ///
 /// Arama sırası:
-/// 1. Kullanıcının seçtiği özel yol veya `CURATARE_MOLE` ortam değişkeni
+/// 1. Kullanıcının seçtiği özel yol (yalnızca hata ayıklama derlemelerinde ayrıca `CURATARE_MOLE` ortam değişkeni)
 /// 2. Kullanıcının uygulama içinden GitHub'dan güncellediği motor (`~/Library/Application Support/Curatare/engine/mole`)
 ///    ile uygulama paketinin içindeki motor (`Curatare.app/Contents/MacOS/mole` veya `Contents/Resources/mole/mole`;
 ///    geliştirmede `Vendor/mole/mole`): ikisi de varsa kullanıcı kopyası yalnızca paketteki motordan **kesinlikle
 ///    yeniyse** seçilir. Böylece uygulamanın yeni sürümüyle gelen motoru, önceki bir güncellemeden kalan eski kopya gölgelemez.
-/// 3. Homebrew / yerel kurulum yolları (`/opt/homebrew/opt/mole/libexec/mole`, `/opt/homebrew/bin/mole`, `/usr/local/bin/mole`)
+///
+/// Homebrew veya başka bir dış kurulum kendiliğinden aranmaz ve çalıştırılmaz; böyle bir motor yalnızca kullanıcının
+/// Ayarlar'da açıkça seçtiği özel yol olarak kullanılabilir.
 public enum EngineLocator {
     public static var userEngineDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -60,13 +62,6 @@ public enum EngineLocator {
         userEngineDirectory.appendingPathComponent("mole")
     }
 
-    private static let searchPaths: [(String, EngineInfo.Source)] = [
-        ("/opt/homebrew/opt/mole/libexec/mole", .homebrew),
-        ("/opt/homebrew/bin/mole", .homebrew),
-        ("/usr/local/opt/mole/libexec/mole", .homebrew),
-        ("/usr/local/bin/mole", .homebrew),
-    ]
-
     public static func locate(customPath: String? = nil, bundle: Bundle = .main) -> (url: URL, source: EngineInfo.Source)? {
         let fm = FileManager.default
 
@@ -74,21 +69,16 @@ public enum EngineLocator {
             return (URL(fileURLWithPath: custom), .custom)
         }
 
+        // Ortam değişkeni uygulamayı başlatan her süreçten gelebilir; dağıtım derlemesinde motor seçimini etkilemez.
+        #if DEBUG
         if let env = ProcessInfo.processInfo.environment["CURATARE_MOLE"],
            !env.isEmpty, fm.isExecutableFile(atPath: env) {
             return (URL(fileURLWithPath: env), .custom)
         }
+        #endif
 
         let userBin = fm.isExecutableFile(atPath: userEngineURL.path) ? userEngineURL : nil
-        if let chosen = preferredEngine(userURL: userBin, bundledURL: bundledEngineURL(bundle: bundle)) {
-            return chosen
-        }
-
-        for (path, source) in searchPaths where fm.isExecutableFile(atPath: path) {
-            return (URL(fileURLWithPath: path), source)
-        }
-
-        return nil
+        return preferredEngine(userURL: userBin, bundledURL: bundledEngineURL(bundle: bundle))
     }
 
     /// Uygulama paketindeki (geliştirmede `Vendor/mole/mole`) çalıştırılabilir motorun yolu.
@@ -162,7 +152,21 @@ public enum EngineLocator {
 
     public static func inspect(customPath: String? = nil, bundle: Bundle = .main) async -> EngineInfo? {
         guard let found = locate(customPath: customPath, bundle: bundle) else { return nil }
-        let runner = CommandRunner(executableURL: found.url)
+        // Sürüm önce betikteki `VERSION="…"` satırından okunur; böylece açılışta motor çalıştırılmaz.
+        if let version = scriptVersion(at: found.url) {
+            return EngineInfo(url: found.url, version: version, source: found.source)
+        }
+        // Satırı olmayan (ör. sarmalayıcı) özel motor yalnızca ağa çıkamayan ve geçici bir çalışma klasörü dışında
+        // hiçbir yere yazamayan korumalı alanda çalıştırılır.
+        let fm = FileManager.default
+        let scratch = fm.temporaryDirectory.appendingPathComponent("CuratareEngine-\(UUID().uuidString)", isDirectory: true)
+        try? fm.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: scratch) }
+        let runner = CommandRunner(
+            executableURL: found.url,
+            sandbox: .forMole(writableDirectories: [scratch]),
+            environmentOverrides: ["TMPDIR": scratch.path]
+        )
         // `mole --version` boşta ~0,5 sn sürer; işlemci yükü altında (oturum açılışı, paralel testler) 7 sn'yi
         // geçebilir. Süre kısa olursa motor bulunduğu halde sürümü "bilinmiyor" görünür.
         let output = (try? await runner.run(["--version"], timeout: 20).stdout) ?? ""

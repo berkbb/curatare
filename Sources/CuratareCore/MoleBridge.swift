@@ -343,6 +343,52 @@ public struct MoleOptimizationOutcome: Sendable, Equatable {
 
     public static let dnsFlushCommand = "sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder && echo TAMAM"
 
+    public static let spotlightRebuildCommand = "sudo mdutil -E / && echo TAMAM"
+
+    /// Bir bakım komutunun sonucunu yorumlar: yalnızca 0 çıkış koduyla biten komut tamamlanmış sayılır. Komut hiç
+    /// çalışmadıysa (zaman aşımı dahil, `result == nil`) ya da hata koduyla bittiyse son çıktı satırını gerekçe olarak
+    /// taşıyan başarısız bir sonuç döner.
+    public static func command(
+        kind: MoleOptimizationTask.ActionKind,
+        result: ProcessResult?,
+        success: String,
+        command: String
+    ) -> MoleOptimizationOutcome {
+        guard let result else {
+            return MoleOptimizationOutcome(kind: kind, status: .failed, detail: "\(command) could not be run or timed out")
+        }
+        guard result.exitCode == 0 else {
+            let lastLine = (result.stdout + "\n" + result.stderr)
+                .split(whereSeparator: \.isNewline)
+                .last
+                .map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+            return MoleOptimizationOutcome(
+                kind: kind,
+                status: .failed,
+                detail: "\(command) failed (exit code \(result.exitCode)): \(lastLine)"
+            )
+        }
+        return MoleOptimizationOutcome(kind: kind, status: .done, detail: success)
+    }
+
+    /// `mdutil -E /` sonucunu yorumlar. Önyükleme biriminin dizini yönetici yetkisi olmadan silinemez; komut hata
+    /// verdiyse görev tamamlandı sayılmaz ve kullanıcıya Terminal'de çalıştıracağı şeffaf komut verilir.
+    public static func spotlightRebuild(_ result: ProcessResult?) -> MoleOptimizationOutcome {
+        let output = ((result?.stdout ?? "") + "\n" + (result?.stderr ?? "")).lowercased()
+        if let result, result.exitCode == 0, !output.contains("error"), !output.contains("root") {
+            return MoleOptimizationOutcome(
+                kind: .spotlightIndexRebuild,
+                status: .done,
+                detail: "Spotlight index erased and queued for re-indexing (mdutil -E /)"
+            )
+        }
+        return MoleOptimizationOutcome(
+            kind: .spotlightIndexRebuild,
+            status: .needsAdmin(command: spotlightRebuildCommand),
+            detail: "Spotlight index rebuild needs an administrator command"
+        )
+    }
+
     /// `diskutil verifyVolume /` çıktısını yorumlar; sorun bulunursa ya da çıktı beklenen satırı içermezse son satırı
     /// gerekçe olarak taşıyan başarısız bir sonuç döner.
     public static func apfsVerify(_ result: ProcessResult) -> MoleOptimizationOutcome {
@@ -513,8 +559,8 @@ public struct MoleBridge: Sendable {
             case .quickLookCacheRefresh:
                 let ql = URL(fileURLWithPath: "/usr/bin/qlmanage")
                 if FileManager.default.isExecutableFile(atPath: ql.path) {
-                    _ = try? await CommandRunner(executableURL: ql).run(["-r", "cache"], timeout: 15)
-                    record(.done, "QuickLook cache refreshed (qlmanage -r cache)")
+                    let res = try? await CommandRunner(executableURL: ql).run(["-r", "cache"], timeout: 15)
+                    outcomes.append(.command(kind: task.kind, result: res, success: "QuickLook cache refreshed (qlmanage -r cache)", command: "qlmanage -r cache"))
                 }
             case .dnsCacheFlush:
                 // DNS önbelleği root olarak çalışan mDNSResponder'dadır; kullanıcı yetkisiyle sıfırlanamaz ve Curatare
@@ -558,38 +604,45 @@ public struct MoleBridge: Sendable {
             case .fontCacheRefresh:
                 let ats = URL(fileURLWithPath: "/usr/bin/atsutil")
                 if FileManager.default.isExecutableFile(atPath: ats.path) {
-                    _ = try? await CommandRunner(executableURL: ats).run(["databases", "-removeUser"], timeout: 15)
-                    record(.done, "User font cache cleared (atsutil databases -removeUser)")
+                    let res = try? await CommandRunner(executableURL: ats).run(["databases", "-removeUser"], timeout: 15)
+                    outcomes.append(.command(kind: task.kind, result: res, success: "User font cache cleared (atsutil databases -removeUser)", command: "atsutil databases -removeUser"))
                 }
             case .launchServicesRebuild:
                 let lsregister = URL(fileURLWithPath: "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister")
                 if FileManager.default.isExecutableFile(atPath: lsregister.path) {
-                    _ = try? await CommandRunner(executableURL: lsregister).run(["-kill", "-r", "-domain", "local", "-domain", "system", "-domain", "user"], timeout: 30)
-                    record(.done, "LaunchServices database rebuilt (lsregister -kill -r)")
+                    let res = try? await CommandRunner(executableURL: lsregister).run(["-kill", "-r", "-domain", "local", "-domain", "system", "-domain", "user"], timeout: 30)
+                    outcomes.append(.command(kind: task.kind, result: res, success: "LaunchServices database rebuilt (lsregister -kill -r)", command: "lsregister -kill -r"))
                 }
             case .spotlightIndexRebuild:
                 let mdutil = URL(fileURLWithPath: "/usr/bin/mdutil")
                 if FileManager.default.isExecutableFile(atPath: mdutil.path) {
-                    _ = try? await CommandRunner(executableURL: mdutil).run(["-E", "/"], timeout: 30)
-                    record(.done, "Spotlight index erased and queued for re-indexing (mdutil -E /)")
+                    let res = try? await CommandRunner(executableURL: mdutil).run(["-E", "/"], timeout: 30)
+                    outcomes.append(MoleOptimizationOutcome.spotlightRebuild(res))
                 }
             case .diagnosticReportsPrune:
                 let fm = FileManager.default
                 let userReports = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DiagnosticReports")
                 var count = 0
+                var moveFailed = false
                 if let items = try? fm.contentsOfDirectory(at: userReports, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]), !items.isEmpty {
                     let trashService = DatedTrashService(homeDirectoryURL: fm.homeDirectoryForCurrentUser)
                     let candidates = items.map { DatedTrashMoveCandidate(url: $0, category: "DiagnosticReport") }
                     if let manifest = try? trashService.moveToDatedTrash(candidates: candidates, title: strings.string(.trashTitleDiagnosticReports, language: language)) {
                         count = manifest.items.count
+                    } else {
+                        moveFailed = true
                     }
                 }
-                record(.done, "Diagnostic and crash reports moved to dated Trash (\(count) files)")
+                if moveFailed {
+                    record(.failed, "Diagnostic and crash reports could not be moved to dated Trash")
+                } else {
+                    record(.done, "Diagnostic and crash reports moved to dated Trash (\(count) files)")
+                }
             case .localSnapshotsThin:
                 let tmutil = URL(fileURLWithPath: "/usr/bin/tmutil")
                 if FileManager.default.isExecutableFile(atPath: tmutil.path) {
-                    _ = try? await CommandRunner(executableURL: tmutil).run(["thinlocalsnapshots", "/", "10000000000", "4"], timeout: 45)
-                    record(.done, "APFS local Time Machine snapshots thinned (tmutil thinlocalsnapshots)")
+                    let res = try? await CommandRunner(executableURL: tmutil).run(["thinlocalsnapshots", "/", "10000000000", "4"], timeout: 45)
+                    outcomes.append(.command(kind: task.kind, result: res, success: "APFS local Time Machine snapshots thinned (tmutil thinlocalsnapshots)", command: "tmutil thinlocalsnapshots"))
                 }
             case .mailEnvelopeIndexReset:
                 let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.mail")
@@ -623,8 +676,8 @@ public struct MoleBridge: Sendable {
             case .cupsQueueClear:
                 let cancelUtil = URL(fileURLWithPath: "/usr/bin/cancel")
                 if FileManager.default.isExecutableFile(atPath: cancelUtil.path) {
-                    _ = try? await CommandRunner(executableURL: cancelUtil).run(["-a", "-"], timeout: 15)
-                    record(.done, "CUPS print jobs queue cancelled (cancel -a -)")
+                    let res = try? await CommandRunner(executableURL: cancelUtil).run(["-a", "-"], timeout: 15)
+                    outcomes.append(.command(kind: task.kind, result: res, success: "CUPS print jobs queue cancelled (cancel -a -)", command: "cancel -a -"))
                 }
             case .apfsVolumeVerify:
                 let diskutil = URL(fileURLWithPath: "/usr/sbin/diskutil")

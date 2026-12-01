@@ -431,6 +431,52 @@ struct CuratareAppTests {
         }
     }
 
+    @Test("SmartDelete moves only the leftovers the user left checked in the review list")
+    func smartDeleteMovesOnlyReviewedSelection() throws {
+        let (defaults, cleanup) = TestDefaults.make()
+        defer { cleanup() }
+
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("curatare-appmodel-smartdelete-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tempRoot) }
+
+        let trashRoot = tempRoot.appendingPathComponent(".Trash", isDirectory: true)
+        let trashService = DatedTrashService(
+            trashRootURL: trashRoot, homeDirectoryURL: tempRoot, registryFileURL: tempRoot.appendingPathComponent("batches.json")
+        )
+        let model = AppModel(
+            settings: AppSettings(defaults: defaults),
+            log: AppLog(directory: nil),
+            homeDirectoryURL: tempRoot,
+            trashService: trashService,
+            startBackgroundWatchers: false
+        )
+
+        let wanted = tempRoot.appendingPathComponent("Library/Caches/com.example.reviewed")
+        let kept = tempRoot.appendingPathComponent("Library/Application Support/Reviewed")
+        for url in [wanted, kept] {
+            try fm.createDirectory(at: url, withIntermediateDirectories: true)
+            try Data("data".utf8).write(to: url.appendingPathComponent("state.db"))
+        }
+        let trashedApp = trashRoot.appendingPathComponent("Reviewed.app", isDirectory: true)
+        let bundle = InstalledBundle(
+            kind: .application, name: "Reviewed", bundleID: "com.example.reviewed", version: "1.0",
+            url: trashedApp, bundleSizeBytes: 0
+        )
+        let files = [
+            AssociatedFile(url: wanted, kind: .caches, sizeBytes: 4),
+            AssociatedFile(url: kept, kind: .applicationSupport, sizeBytes: 4),
+        ]
+        model.smartDeleteEvent = TrashedAppEvent(trashedAppURL: trashedApp, bundle: bundle, orphanedFiles: files)
+
+        model.acceptSmartDeleteEvent(selectedFileIDs: [files[0].id])
+
+        #expect(model.smartDeleteEvent == nil)
+        #expect(!fm.fileExists(atPath: wanted.path))
+        #expect(fm.fileExists(atPath: kept.path))
+        #expect(model.trashBatches.first?.items.map(\.originalPath) == [wanted.path])
+    }
+
     @Test("AppModel Trash History: Purge single batch, purge all batches, and search/filter")
     func appModelTrashHistoryPurgeAndFilter() throws {
         let (defaults, cleanup) = TestDefaults.make()

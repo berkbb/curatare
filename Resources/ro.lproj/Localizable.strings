@@ -588,6 +588,7 @@
 "trashTitleDiagnosticReports" = "Curățare rapoarte de diagnostic";
 "trashTitleMailEnvelopeIndex" = "Resetare index plicuri Apple Mail";
 "trashTitleDuplicateDownloads" = "Curățare Descărcări Duplicate";
+"trashTitleRestoreDisplaced" = "Elemente Înlocuite de o Restaurare";
 "scanAppleMailDownloads" = "Descărcări Apple Mail";
 "scanIOSBackup" = "Backup iOS (%@)";
 "scanQuickTimeAutosave" = "Informații de salvare automată QuickTime";

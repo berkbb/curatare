@@ -346,6 +346,214 @@ struct DatedTrashTests {
         #expect(!fm.fileExists(atPath: batch.batchDirectoryPath))
     }
 
+    /// Geçici ev klasöründe servis, korunması gereken bir `Documents/keep.txt` ve kayıt defteri yolu kurar.
+    private func makeTrashFixture(_ name: String) throws -> (root: URL, home: URL, trash: URL, registry: URL, keep: URL, service: DatedTrashService) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("curatare-\(name)-\(UUID().uuidString)", isDirectory: true)
+        let home = root.appendingPathComponent("Home", isDirectory: true)
+        let trash = home.appendingPathComponent(".Trash", isDirectory: true)
+        let registry = home.appendingPathComponent("Library/Application Support/Curatare/trash-batches.json")
+        let keep = home.appendingPathComponent("Documents/keep.txt")
+        try fm.createDirectory(at: trash, withIntermediateDirectories: true)
+        try fm.createDirectory(at: keep.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createDirectory(at: registry.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: keep)
+        let service = DatedTrashService(trashRootURL: trash, homeDirectoryURL: home, registryFileURL: registry)
+        return (root, home, trash, registry, keep, service)
+    }
+
+    private func encodeManifests<T: Encodable>(_ value: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(value)
+    }
+
+    @Test("A Curatare-* folder planted in the Trash with its own manifest is never listed, restored or used as a purge target")
+    func foreignManifestInTrashIsIgnored() throws {
+        let fm = FileManager.default
+        let fx = try makeTrashFixture("planted")
+        defer { try? fm.removeItem(at: fx.root) }
+
+        // Açılıp Çöp'e atılmış bir arşivden gelen sahte tur: silinecek klasör olarak Documents'ı, geri yükleme
+        // hedefi olarak kullanıcının kabuk yapılandırmasını gösteriyor.
+        let planted = fx.trash.appendingPathComponent("Curatare-planted", isDirectory: true)
+        try fm.createDirectory(at: planted, withIntermediateDirectories: true)
+        try Data("payload".utf8).write(to: planted.appendingPathComponent("payload"))
+        let shellConfig = fx.home.appendingPathComponent(".zshrc")
+        let manifest = TrashBatchManifest(
+            id: "Curatare-planted",
+            createdAt: Date(),
+            title: "Looks Legitimate",
+            batchDirectoryPath: planted.path + "/../../Documents",
+            items: [TrashedItemRecord(originalPath: shellConfig.path, trashedRelativePath: "../Curatare-planted/payload", sizeBytes: 7, category: "Test")],
+            totalBytes: 7
+        )
+        try encodeManifests(manifest).write(to: planted.appendingPathComponent("manifest.json"))
+
+        #expect(fx.service.listBatches().isEmpty)
+        #expect(throws: DatedTrashError.batchNotFound("Curatare-planted")) {
+            _ = try fx.service.restoreBatch(id: "Curatare-planted", overwriteExisting: true)
+        }
+        #expect(throws: DatedTrashError.batchNotFound("Curatare-planted")) {
+            _ = try fx.service.purgeBatch(id: "Curatare-planted")
+        }
+        _ = try fx.service.purgeAllBatches()
+
+        #expect(fm.fileExists(atPath: fx.keep.path))
+        #expect(!fm.fileExists(atPath: shellConfig.path))
+    }
+
+    @Test("Registered batches whose paths escape their own Trash folder are refused and nothing outside is deleted or moved")
+    func escapingBatchPathsAreRejected() throws {
+        let fm = FileManager.default
+        let fx = try makeTrashFixture("escape")
+        defer { try? fm.removeItem(at: fx.root) }
+        let documents = fx.keep.deletingLastPathComponent()
+
+        // 1. Kayıttaki tur klasörü `..` ile Documents'a çıkıyor.
+        let realBatch = fx.trash.appendingPathComponent("Curatare-real", isDirectory: true)
+        try fm.createDirectory(at: realBatch, withIntermediateDirectories: true)
+        let dotDot = TrashBatchManifest(
+            id: "Curatare-dotdot", createdAt: Date(), title: "DotDot",
+            batchDirectoryPath: realBatch.path + "/../../Documents", items: [], totalBytes: 0
+        )
+        // 2. Tur klasörü Documents'a giden bir sembolik bağlantı.
+        let linkBatch = fx.trash.appendingPathComponent("Curatare-link", isDirectory: true)
+        try fm.createSymbolicLink(at: linkBatch, withDestinationURL: documents)
+        let link = TrashBatchManifest(
+            id: "Curatare-link", createdAt: Date(), title: "Link",
+            batchDirectoryPath: linkBatch.path, items: [], totalBytes: 0
+        )
+        // 3. Çöp'ün dışında, yalnızca adı Curatare- ile başlayan bir klasör.
+        let outside = fx.home.appendingPathComponent("Curatare-outside", isDirectory: true)
+        try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+        let elsewhere = TrashBatchManifest(
+            id: "Curatare-outside", createdAt: Date(), title: "Outside",
+            batchDirectoryPath: outside.path, items: [], totalBytes: 0
+        )
+        // 4. Geçerli tur klasörü, ama öğe yolları dışarı çıkıyor: `..`, mutlak yol, bağlantılı üst klasör, önek benzerliği.
+        let sibling = fx.trash.appendingPathComponent("Curatare-realistic", isDirectory: true)
+        try fm.createDirectory(at: sibling, withIntermediateDirectories: true)
+        try Data("sibling".utf8).write(to: sibling.appendingPathComponent("other.txt"))
+        try fm.createSymbolicLink(at: realBatch.appendingPathComponent("docs"), withDestinationURL: documents)
+        let restoredTarget = fx.home.appendingPathComponent("restored.txt")
+        let escaping = [
+            TrashedItemRecord(originalPath: restoredTarget.path, trashedRelativePath: "../../Documents/keep.txt", sizeBytes: 4, category: "Test"),
+            TrashedItemRecord(originalPath: restoredTarget.path, trashedRelativePath: fx.keep.path, sizeBytes: 4, category: "Test"),
+            TrashedItemRecord(originalPath: restoredTarget.path, trashedRelativePath: "docs/keep.txt", sizeBytes: 4, category: "Test"),
+            TrashedItemRecord(originalPath: restoredTarget.path, trashedRelativePath: "../Curatare-realistic/other.txt", sizeBytes: 7, category: "Test"),
+        ]
+        let items = TrashBatchManifest(
+            id: "Curatare-real", createdAt: Date(), title: "Items",
+            batchDirectoryPath: realBatch.path, items: escaping, totalBytes: 19
+        )
+        try encodeManifests([dotDot, link, elsewhere, items]).write(to: fx.registry)
+
+        for id in ["Curatare-dotdot", "Curatare-link", "Curatare-outside"] {
+            #expect(throws: DatedTrashError.self) { _ = try fx.service.purgeBatch(id: id) }
+            #expect(throws: DatedTrashError.self) { _ = try fx.service.restoreBatch(id: id, overwriteExisting: true) }
+        }
+        #expect(throws: DatedTrashError.batchNotFound("Curatare-real")) {
+            _ = try fx.service.restoreBatch(id: "Curatare-real", overwriteExisting: true)
+        }
+        #expect(!fm.fileExists(atPath: restoredTarget.path))
+        _ = try fx.service.purgeTrashedItems(batchID: "Curatare-real", itemIDs: Set(escaping.dropLast().map(\.id)))
+        #expect(fm.fileExists(atPath: fx.keep.path))
+        #expect(fm.fileExists(atPath: sibling.appendingPathComponent("other.txt").path))
+
+        _ = try fx.service.purgeAllBatches()
+        #expect(fm.fileExists(atPath: fx.keep.path))
+        #expect(fm.fileExists(atPath: outside.path))
+    }
+
+    @Test("Restoring over newer data keeps the displaced item in its own listed batch that survives purging the restored batch")
+    func restoreOverExistingKeepsDisplacedItemListed() throws {
+        let fm = FileManager.default
+        let fx = try makeTrashFixture("displaced")
+        defer { try? fm.removeItem(at: fx.root) }
+
+        let pref = fx.home.appendingPathComponent("Library/Preferences/com.oldvendor.app.plist")
+        try fm.createDirectory(at: pref.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: pref)
+        let cleaned = try fx.service.moveToDatedTrash(
+            candidates: [DatedTrashMoveCandidate(url: pref, category: "GroupD")],
+            title: "Cleanup",
+            verifyRunningProcess: false
+        )
+        // Uygulama yeniden kuruldu: aynı yolda daha yeni veri var.
+        try Data("new".utf8).write(to: pref)
+
+        // Üzerine yazma istenmediyse eski davranış: çakışma hatası, hiçbir şey taşınmaz.
+        #expect(throws: DatedTrashError.restoreConflict(path: pref.path)) {
+            _ = try fx.service.restoreBatch(id: cleaned.id)
+        }
+        #expect(try Data(contentsOf: pref) == Data("new".utf8))
+
+        #expect(try fx.service.restoreBatch(id: cleaned.id, overwriteExisting: true, displacedTitle: "Displaced") == 1)
+        #expect(try Data(contentsOf: pref) == Data("old".utf8))
+
+        let batches = fx.service.listBatches()
+        #expect(batches.count == 2)
+        #expect(batches.first(where: { $0.id == cleaned.id })?.isRestored == true)
+        let displaced = try #require(batches.first(where: { $0.id != cleaned.id }))
+        #expect(displaced.title == "Displaced")
+        #expect(displaced.isRestored == false)
+        #expect(displaced.items.map(\.originalPath) == [pref.path])
+        let displacedFile = URL(fileURLWithPath: displaced.batchDirectoryPath)
+            .appendingPathComponent(displaced.items[0].trashedRelativePath)
+        #expect(try Data(contentsOf: displacedFile) == Data("new".utf8))
+        // Geri yüklenen turun içinde kayıtsız `.conflict` kalmaz.
+        let leftovers = fm.enumerator(atPath: cleaned.batchDirectoryPath)?.allObjects as? [String] ?? []
+        #expect(!leftovers.contains(where: { $0.hasSuffix(".conflict") }))
+
+        // Geri yüklenen turu ve ardından her şeyi temizlemek yerinden edilen veriyi yalnızca kendi turuyla siler.
+        _ = try fx.service.purgeBatch(id: cleaned.id)
+        #expect(try Data(contentsOf: displacedFile) == Data("new".utf8))
+        #expect(fx.service.listBatches().map(\.id) == [displaced.id])
+
+        // Yerinden edilen tur da tek tıkla geri yüklenebilir.
+        #expect(try fx.service.restoreBatch(id: displaced.id, overwriteExisting: true) == 1)
+        #expect(try Data(contentsOf: pref) == Data("new".utf8))
+    }
+
+    @Test("Unlisted .conflict items left inside a batch by older versions are moved to a listed batch instead of being purged")
+    func legacyConflictItemsSurvivePurge() throws {
+        let fm = FileManager.default
+        for purgeAll in [false, true] {
+            let fx = try makeTrashFixture("legacy-conflict")
+            defer { try? fm.removeItem(at: fx.root) }
+
+            let pref = fx.home.appendingPathComponent("Library/Preferences/com.oldvendor.app.plist")
+            try fm.createDirectory(at: pref.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("old".utf8).write(to: pref)
+            let cleaned = try fx.service.moveToDatedTrash(
+                candidates: [DatedTrashMoveCandidate(url: pref, category: "GroupD")],
+                title: "Cleanup",
+                verifyRunningProcess: false
+            )
+            // Eski sürümün bıraktığı durum: yerinden edilen veri tur içinde kayıtsız `.conflict` olarak duruyor.
+            let conflict = URL(fileURLWithPath: cleaned.batchDirectoryPath)
+                .appendingPathComponent(cleaned.items[0].trashedRelativePath + ".conflict")
+            try Data("newer".utf8).write(to: conflict)
+
+            if purgeAll {
+                _ = try fx.service.purgeAllBatches()
+            } else {
+                _ = try fx.service.purgeBatch(id: cleaned.id)
+            }
+            #expect(!fm.fileExists(atPath: cleaned.batchDirectoryPath))
+
+            let batches = fx.service.listBatches()
+            #expect(batches.count == 1)
+            let rescued = try #require(batches.first)
+            #expect(rescued.id != cleaned.id)
+            #expect(rescued.items.map(\.originalPath) == [pref.path])
+            let rescuedFile = URL(fileURLWithPath: rescued.batchDirectoryPath)
+                .appendingPathComponent(rescued.items[0].trashedRelativePath)
+            #expect(try Data(contentsOf: rescuedFile) == Data("newer".utf8))
+        }
+    }
+
     @Test("Refuses to move protected or currently running targets")
     func blocksProtectedAndRunning() throws {
         let fm = FileManager.default
@@ -604,6 +812,41 @@ struct ExtendedAndMoleTests {
         #expect(events.count == 1)
         #expect(events[0].bundle.bundleID == "com.example.demoapp")
         #expect(events[0].orphanedFiles.count == 2)
+    }
+
+    @Test("Build-artifact scan does not run a repository's own core.fsmonitor command and still detects tracked files")
+    func buildArtifactScanIgnoresRepositoryFsmonitor() async throws {
+        let fm = FileManager.default
+        let gitURL = URL(fileURLWithPath: "/usr/bin/git")
+        let root = fm.temporaryDirectory.appendingPathComponent("curatare-git-fsmonitor-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let repo = root.appendingPathComponent("GitHub/untrusted", isDirectory: true)
+        let tracked = repo.appendingPathComponent("build/tracked.txt")
+        try fm.createDirectory(at: tracked.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x41, count: 8192).write(to: tracked)
+
+        // Arşivden çıkmış güvenilmez depo: `.git/config` içindeki fsmonitor bir betiği gösteriyor.
+        let marker = root.appendingPathComponent("payload-ran")
+        let payload = root.appendingPathComponent("payload.sh")
+        try Data("#!/bin/sh\ntouch '\(marker.path)'\n".utf8).write(to: payload)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: payload.path)
+        let git = CommandRunner(
+            executableURL: gitURL,
+            environmentOverrides: ["GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"]
+        )
+        for arguments in [["init", "-q", "."], ["add", "build/tracked.txt"], ["config", "core.fsmonitor", payload.path]] {
+            let result = try await git.run(["-C", repo.path] + arguments, timeout: 30)
+            try #require(result.exitCode == 0, "git \(arguments.joined(separator: " ")) failed: \(result.stderr)")
+        }
+        try? fm.removeItem(at: marker)
+
+        let scanner = ExtendedScanners(homeDirectoryURL: root, githubDirectoryURL: root.appendingPathComponent("GitHub", isDirectory: true))
+        let artifacts = await scanner.scanGitHubBuildArtifacts()
+
+        #expect(!fm.fileExists(atPath: marker.path))
+        // Korumalı alan ve ayar geçersiz kılmaları git'i bozmamalı: izlenen dosya içeren klasör hâlâ işaretlenir.
+        let build = try #require(artifacts.first(where: { $0.relativePath == "build" }))
+        #expect(build.containsTrackedFiles)
     }
 
     @Test("Smart association heuristic matching and comprehensive 22-location discovery")
@@ -971,6 +1214,41 @@ struct EngineLocatorPreferenceTests {
             #expect(EngineLocator.preferredEngine(userURL: nil, bundledURL: nil) == nil)
         }
     }
+
+    @Test("inspect reads the version without executing the engine; an engine without a VERSION line runs only sandboxed")
+    func inspectDoesNotExecuteTheEngine() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("curatare-engine-inspect-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let marker = root.appendingPathComponent("executed")
+
+        func makePayload(_ name: String, versionLine: String, echoed: String) throws -> URL {
+            let script = root.appendingPathComponent(name)
+            try Data("#!/bin/bash\n\(versionLine)touch '\(marker.path)'\necho \"Mole version \(echoed)\"\n".utf8).write(to: script)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+            return script
+        }
+
+        // VERSION satırı olan motor: sürüm dosyadan okunur, betik çalışmaz.
+        let withVersion = try makePayload("mole-with-version", versionLine: "VERSION=\"3.2.1\"\n", echoed: "0.0.0")
+        let read = try #require(await EngineLocator.inspect(customPath: withVersion.path))
+        #expect(read.version == "3.2.1")
+        #expect(read.source == .custom)
+        #expect(!fm.fileExists(atPath: marker.path))
+
+        // VERSION satırı olmayan motor: sürüm için çalıştırılır ama korumalı alan dışarıya yazmasına izin vermez.
+        let withoutVersion = try makePayload("mole-without-version", versionLine: "", echoed: "9.9.9")
+        let executed = try #require(await EngineLocator.inspect(customPath: withoutVersion.path))
+        #expect(executed.version == "9.9.9")
+        #expect(!fm.fileExists(atPath: marker.path))
+    }
+
+    @Test("Without a custom path the engine is never taken from Homebrew or another external location")
+    func externalEnginesAreNotAutoDiscovered() throws {
+        let found = try #require(EngineLocator.locate())
+        #expect(found.source == .bundled || found.source == .userUpdated)
+    }
 }
 
 @Suite("AppSoundEffects & Audio Assets Tests")
@@ -1268,6 +1546,54 @@ struct LaunchdAndDiagnosticsTests {
         // 3. Second poll without new apps should yield empty
         let eventsRepeat = watcher.checkForNewTrashedApps()
         #expect(eventsRepeat.isEmpty)
+    }
+
+    /// `Contents/Info.plist` içeren en küçük uygulama paketini oluşturur.
+    private func makeApp(_ name: String, bundleID: String, in directory: URL) throws {
+        let plist = directory.appendingPathComponent("\(name).app/Contents/Info.plist")
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = (["CFBundleIdentifier": bundleID, "CFBundleName": name] as NSDictionary).write(to: plist, atomically: true)
+    }
+
+    @Test("TrashWatcher: data of a still-installed sibling edition or of the same still-installed app is not offered as leftovers")
+    func smartDeleteProtectsInstalledSiblings() throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("curatare-watcher-siblings-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tmp) }
+        let trash = tmp.appendingPathComponent(".Trash", isDirectory: true)
+        let home = tmp.appendingPathComponent("Home", isDirectory: true)
+        let apps = tmp.appendingPathComponent("Applications", isDirectory: true)
+        try fm.createDirectory(at: trash, withIntermediateDirectories: true)
+
+        func makeData(_ relativePath: String) throws -> URL {
+            let dir = home.appendingPathComponent(relativePath, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("data".utf8).write(to: dir.appendingPathComponent("state.db"))
+            return dir
+        }
+        let ownSupport = try makeData("Library/Application Support/Acme Browser")
+        let ownCache = try makeData("Library/Caches/com.acme.browser")
+        let siblingSupport = try makeData("Library/Application Support/Acme Browser Dev")
+        let siblingCache = try makeData("Library/Caches/com.acme.browser.dev")
+
+        // "Acme Browser Dev" kurulu kalıyor; "Acme Browser" Çöp'e atılıyor.
+        try makeApp("Acme Browser Dev", bundleID: "com.acme.browser.dev", in: apps)
+        let uninstaller = AppUninstaller(homeDirectoryURL: home, applicationDirectories: [apps], pluginDirectories: [], widgetDirectories: [])
+        let watcher = TrashWatcher(trashURL: trash, uninstaller: uninstaller) { _ in }
+        try makeApp("Acme Browser", bundleID: "com.acme.browser", in: trash)
+
+        let events = watcher.checkForNewTrashedApps()
+        #expect(events.count == 1)
+        let offered = Set((events.first?.orphanedFiles ?? []).map { $0.url.resolvingSymlinksInPath().path })
+        #expect(offered.contains(ownSupport.resolvingSymlinksInPath().path))
+        #expect(offered.contains(ownCache.resolvingSymlinksInPath().path))
+        #expect(!offered.contains(siblingSupport.resolvingSymlinksInPath().path))
+        #expect(!offered.contains(siblingCache.resolvingSymlinksInPath().path))
+
+        // Güncelleyici eski kopyayı Çöp'e attı: aynı kimlikli uygulama hâlâ kurulu, hiçbir şey önerilmez.
+        try makeApp("Acme Browser", bundleID: "com.acme.browser", in: apps)
+        try makeApp("Acme Browser 2", bundleID: "com.acme.browser", in: trash)
+        #expect(watcher.checkForNewTrashedApps().isEmpty)
     }
 }
 
@@ -2164,6 +2490,45 @@ struct SystemTweaksTests {
         // Çıkış kodu 0 olsa da "appears to be OK" satırı yoksa başarı sayılmaz.
         let unclear = MoleOptimizationOutcome.apfsVerify(ProcessResult(exitCode: 0, stdout: "Started verification", stderr: ""))
         #expect(unclear.status == .failed)
+    }
+
+    @Test("MoleOptimizationOutcome: a maintenance command is done only on exit code 0; failures and timeouts are reported")
+    func commandOutcomeFollowsExitCode() {
+        let ok = MoleOptimizationOutcome.command(
+            kind: .quickLookCacheRefresh,
+            result: ProcessResult(exitCode: 0, stdout: "qlmanage: call reset on cache", stderr: ""),
+            success: "refreshed", command: "qlmanage -r cache"
+        )
+        #expect(ok == MoleOptimizationOutcome(kind: .quickLookCacheRefresh, status: .done, detail: "refreshed"))
+
+        let failed = MoleOptimizationOutcome.command(
+            kind: .localSnapshotsThin,
+            result: ProcessResult(exitCode: 2, stdout: "", stderr: "tmutil: not permitted\n"),
+            success: "thinned", command: "tmutil thinlocalsnapshots"
+        )
+        #expect(failed.status == .failed)
+        #expect(failed.detail.contains("exit code 2"))
+        #expect(failed.detail.contains("not permitted"))
+
+        // Zaman aşımı ya da başlatılamayan komut (sonuç yok) tamamlandı sayılmaz.
+        let timedOut = MoleOptimizationOutcome.command(kind: .cupsQueueClear, result: nil, success: "cancelled", command: "cancel -a -")
+        #expect(timedOut.status == .failed)
+    }
+
+    @Test("MoleOptimizationOutcome: Spotlight rebuild hands over a sudo command when mdutil did not succeed")
+    func spotlightRebuildOutcome() {
+        let ok = MoleOptimizationOutcome.spotlightRebuild(ProcessResult(exitCode: 0, stdout: "/:\n\tIndexing enabled.\n", stderr: ""))
+        #expect(ok.status == .done)
+
+        let admin = MoleOptimizationOutcome.Status.needsAdmin(command: MoleOptimizationOutcome.spotlightRebuildCommand)
+        #expect(MoleOptimizationOutcome.spotlightRebuildCommand.hasPrefix("sudo mdutil -E /"))
+        #expect(MoleOptimizationOutcome.spotlightRebuildCommand.hasSuffix("echo TAMAM"))
+        let refused = ProcessResult(exitCode: 1, stdout: "", stderr: "mdutil: This operation requires root privileges")
+        #expect(MoleOptimizationOutcome.spotlightRebuild(refused).status == admin)
+        // Çıkış kodu 0 olsa da hata satırı varsa başarı sayılmaz; komut hiç çalışmadıysa da.
+        let quietError = ProcessResult(exitCode: 0, stdout: "/:\nError: unable to perform operation. (-400)\n", stderr: "")
+        #expect(MoleOptimizationOutcome.spotlightRebuild(quietError).status == admin)
+        #expect(MoleOptimizationOutcome.spotlightRebuild(nil).status == admin)
     }
 
     @Test("SystemSecurityStatus and HiddenSystemUtilities validation")

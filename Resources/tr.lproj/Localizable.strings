@@ -588,6 +588,7 @@
 "trashTitleDiagnosticReports" = "Tanılama Raporları Temizliği";
 "trashTitleMailEnvelopeIndex" = "Apple Mail Zarf İndeksi Sıfırlama";
 "trashTitleDuplicateDownloads" = "Yinelenen İndirmeler Temizliği";
+"trashTitleRestoreDisplaced" = "Geri Yüklemenin Yerinden Ettiği Öğeler";
 "scanAppleMailDownloads" = "Apple Mail İndirilenleri";
 "scanIOSBackup" = "iOS Yedeği (%@)";
 "scanQuickTimeAutosave" = "QuickTime Otomatik Kayıt Bilgileri";

@@ -26,14 +26,22 @@ extension AppModel {
         trashWatcher = watcher
     }
 
-    public func acceptSmartDeleteEvent() {
+    /// Kalıntıları tarihli Çöp'e taşır. `selectedFileIDs` verilirse yalnızca kullanıcının gözden geçirip işaretli
+    /// bıraktığı dosyalar taşınır; çalışan bir sürecin verisi taşınmaz.
+    public func acceptSmartDeleteEvent(selectedFileIDs: Set<String>? = nil) {
         guard let event = smartDeleteEvent else { return }
+        var files = event.orphanedFiles
+        if let selectedFileIDs {
+            for index in files.indices where !selectedFileIDs.contains(files[index].id) {
+                files[index].isSelected = false
+            }
+        }
         do {
             let manifest = try appUninstaller.uninstallToDatedTrash(
                 bundle: event.bundle,
-                associatedFiles: event.orphanedFiles,
+                associatedFiles: files,
                 trashService: trashService,
-                verifyRunningProcess: false,
+                verifyRunningProcess: true,
                 language: settings.resolvedLanguageCode
             )
             smartDeleteEvent = nil
