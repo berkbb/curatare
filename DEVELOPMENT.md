@@ -14,7 +14,7 @@
   - `SandboxProfile`: Generates restrictive `sandbox-exec` profiles protecting user credentials and keychains.
   - `CommandRunner` & `ChildProcessGuard`: Safe process spawning and timeout enforcement.
   - `AppLog`: Real-time log capture with os_log mirroring.
-  - `AppUpdate`: GitHub release checker and Ed25519 signature verification.
+  - `AppUpdate`: GitHub release checker and Ed25519 signature verification. The in-app download requires `<name>.dmg.relsig`, a signature over `curatare-update-v1`, the release version and the SHA-256 of the `.dmg`; the file-only `<name>.dmg.sig` is still published for versions up to 1.2.3 and is not accepted on its own.
   - `Localization`: Type-safe localization engine for `tr`, `en`, and `ro`.
 - **`Curatare`**: `@MainActor` SwiftUI Liquid Glass client:
   - `AppModel`: Central observable application state coordinating background scans and user actions.
@@ -34,8 +34,8 @@
 | `swift test` | Executes the complete Swift Testing suite using temporary sandboxed fixtures. |
 | `./Scripts/build_app.sh` | Compiles the universal (`arm64` + `x86_64`) `build/Curatare.app` bundle and embeds the Mole suite. |
 | `./Scripts/verify_bundle.sh` | Verifies bundle structure, universal binary architectures, localization catalogs, licenses, and ad-hoc code signature. |
-| `./Scripts/package.sh` | Runs tests, builds the application, validates the bundle, and packages `dist/Curatare-<version>.dmg` with `SHA256SUMS.txt`. |
-| `./Scripts/release.sh` | Validates git branch cleanliness, previews release notes (dry run), tags git, and uploads assets via `gh release`. |
+| `./Scripts/package.sh` | Runs tests, builds the application, validates the bundle, and packages `dist/Curatare-<version>.dmg` with `SHA256SUMS.txt`, the file-only Ed25519 signature `.dmg.sig` and the version-bound signature `.dmg.relsig`; stops when either signature cannot be produced or verified. |
+| `./Scripts/release.sh` | Validates git branch cleanliness, previews release notes (dry run), tags git, and uploads assets (`.dmg`, `SHA256SUMS.txt`, `.dmg.sig`, `.dmg.relsig`) via `gh release`. Release notes over 120,000 bytes are replaced by a link to the `CHANGELOG.md` section at the tag. |
 
 ---
 

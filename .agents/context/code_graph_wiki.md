@@ -92,7 +92,7 @@ Graphify leaves communities as `Community N` without an LLM backend; the names b
 | `SystemInfoCenter.swift` | `DiskSmartStatus`, `SystemCenterHardware`, `SystemCenterMemory`, `SystemCenterVolumes`, `SystemCenterOSAndIdentity`, `SystemProfilerProfileKind`, `SystemCenterCollector` | `fetchHardware`, `fetchMemory`, `fetchVolumes`, `fetchOSAndIdentity`, `generateProfile` |
 | `SystemTweaks.swift` | `SystemTweakCategory`, `SystemTweakItem`, `SystemChoiceTweak`, `PreferenceStoreProtocol`, `SystemPreferenceStore`, `MockPreferenceStore`, `SystemTweakManager` | `loadAllTweaks`, `applyTweak`, `applyChoiceTweak`, `restoreAllToDefaults`, `safariDevelopMenuShown` |
 | `DiskSpace.swift` | `ScanCancellationToken`, `DiskSpace`, `ParallelWalk`; `Int64` and `Sequence` extensions | `size`, `sizes`, `totalSize`, `parseHumanSize`, `formatBytes`, `availableCapacity` |
-| `AppUpdate.swift` | `AppRelease`, `AppUpdateResult`, `AppUpdateError`, `UpdateSignature`, `UpdateChecksums`, `AppUpdater` | `check`, `parseRelease`, `isNewer`, `isReleaseURL` |
+| `AppUpdate.swift` | `AppRelease`, `AppUpdateResult`, `AppUpdateError`, `UpdateSignature`, `UpdateChecksums`, `AppUpdater` | `check`, `parseRelease`, `isNewer`, `isReleaseURL`, `isVersionText`, `UpdateSignature.message(version:sha256:)` |
 | `AppLog.swift` | `AppLog` | `info`, `warning`, `error`, `entries`, `clear` |
 | `OpenSafety.swift`, `FullDiskAccess.swift`, `FileChecksum.swift`, `AppSoundEffects.swift` | `OpenSafety`, `FullDiskAccess`, `FileChecksumCalculator`, `AppSoundEffects` | `isDeceptive`, `executableKind`, `isGranted`, `computeHashes`, `playTrashSound` |
 
