@@ -1,6 +1,11 @@
 #!/bin/bash
 # tw93/Mole resmi GitHub sürümlerinden en yeni Mole motorunu (betikler + universal analyze-go / status-go)
-# indirir, SHA-256 özetini doğrular ve hedef klasöre veya Curatare.app içine kurar.
+# indirir, yardımcı ikililerin SHA-256 özetini doğrular ve hedef klasöre veya Curatare.app içine kurar.
+#
+# Bütünlük: yardımcı ikililer (analyze-go / status-go) yalnızca GitHub API'nin verdiği sha256 özetiyle eşleşirse
+# kurulur; özet eksikse kurulum durur (--no-verify dışında). Kaynak arşivi için tw93/Mole imza ya da özet yayımlamaz;
+# arşivin içeriği etiketle tutarlılık açısından denetlenir ve indirilen betik kurulum sırasında çalıştırılmaz. Kaynak
+# arşivinin kendisi için kalan güven varsayımı github.com TLS bağlantısı ve tw93/Mole deposunun bütünlüğüdür.
 #
 # Kullanım:
 #   update-mole.sh check   [--dest KLASÖR] [--app Curatare.app] [--current SÜRÜM]
@@ -98,6 +103,13 @@ engine_version() {
   local bin="$1"
   [ -x "$bin" ] || { echo ""; return; }
   "$bin" --version 2>/dev/null | awk '/Mole version/ { sub(/^[vV]/, "", $3); v=$3 } END { print v }' || true
+}
+
+# Betiği çalıştırmadan, içindeki VERSION="1.75.0" satırından sürümü okur (EngineLocator.scriptVersion ile aynı kural).
+script_version() {
+  local file="$1"
+  [ -f "$file" ] || { echo ""; return; }
+  sed -n -E 's/^VERSION="[vV]?([0-9]+(\.[0-9]+)+)".*/\1/p' "$file" | head -n 1
 }
 
 TARGET_KINDS=()
@@ -209,7 +221,8 @@ prepare_payload_from_local_seed() {
   find "$PAYLOAD/bin" -name "*.sh" -exec chmod 755 {} +
   ensure_universal_helper "$PAYLOAD/bin/analyze-go" "analyze-go"
   ensure_universal_helper "$PAYLOAD/bin/status-go" "status-go"
-  TAG="$(engine_version "$PAYLOAD/mole")"
+  TAG="$(script_version "$PAYLOAD/mole")"
+  [ -n "$TAG" ] || TAG="$(engine_version "$PAYLOAD/mole")"
   # Sürüm okunamazsa uydurulmaz: yanlış etiketle kurulan motor güncelleme denetimini yanıltır.
   [ -n "$TAG" ] || fail "Yerel Mole kurulumunun sürümü okunamadı ($seed_dir/mole --version)"
   RAW_TAG="V$TAG"
@@ -355,6 +368,10 @@ JSEOF
   mkdir -p "$WORK/src"
   tar -xzf "$WORK/mole-src.tar.gz" -C "$WORK/src" --strip-components=1 || fail "Kaynak paket açılamadı"
   [ -f "$WORK/src/mole" ] || fail "Paket içinde mole betiği bulunamadı"
+  # İndirilen betik çalıştırılmadan denetlenir: içindeki sürüm, istenen sürüm etiketiyle aynı olmalıdır.
+  SRC_VERSION="$(script_version "$WORK/src/mole")"
+  [ -n "$SRC_VERSION" ] || fail "İndirilen mole betiğinde VERSION satırı bulunamadı"
+  [ "$SRC_VERSION" = "$TAG" ] || fail "İndirilen kaynak sürümü ($SRC_VERSION) sürüm etiketiyle ($TAG) eşleşmiyor"
 
   PAYLOAD="$WORK/payload"
   mkdir -p "$PAYLOAD"
@@ -366,7 +383,9 @@ JSEOF
   verify_digest() {
     local file="$1"
     local digest="$2"
-    if [ "$VERIFY" = 1 ] && [ -n "$digest" ]; then
+    if [ "$VERIFY" = 1 ]; then
+      # Özet zorunludur: sürüm bilgisinde özet yoksa ikili doğrulanamaz ve kurulmaz.
+      [ -n "$digest" ] || fail "$(basename "$file") için SHA-256 özeti yayımlanmamış; doğrulanamayan ikili kurulmaz"
       [[ "$digest" == sha256:* ]] || fail "Geçersiz özet biçimi: $digest"
       local expected="${digest#sha256:}"
       local actual
@@ -386,6 +405,8 @@ JSEOF
       chmod 755 "$WORK/analyze-arm64" "$WORK/analyze-amd64"
       lipo -create "$WORK/analyze-arm64" "$WORK/analyze-amd64" -output "$PAYLOAD/bin/analyze-go" 2>/dev/null || true
       chmod 755 "$PAYLOAD/bin/analyze-go" 2>/dev/null || true
+    else
+      log "Uyarı: analyze-go indirilemedi; derleme veya mevcut kopya yedeğine geçiliyor."
     fi
   fi
 
@@ -400,6 +421,8 @@ JSEOF
       chmod 755 "$WORK/status-arm64" "$WORK/status-amd64"
       lipo -create "$WORK/status-arm64" "$WORK/status-amd64" -output "$PAYLOAD/bin/status-go" 2>/dev/null || true
       chmod 755 "$PAYLOAD/bin/status-go" 2>/dev/null || true
+    else
+      log "Uyarı: status-go indirilemedi; derleme veya mevcut kopya yedeğine geçiliyor."
     fi
   fi
 
@@ -444,7 +467,9 @@ JSEOF
 fi
 
 [ -x "$PAYLOAD/mole" ] || fail "Hazırlanan mole çalıştırılabilir değil"
-NEW_VERSION="$(engine_version "$PAYLOAD/mole")"
+# Hazırlanan betik burada çalıştırılmaz; sürüm betikten okunur (yerel kaynakta zaten okunan sürüm kullanılır).
+NEW_VERSION="$(script_version "$PAYLOAD/mole")"
+[ -n "$NEW_VERSION" ] || NEW_VERSION="${TAG:-}"
 [ -n "$NEW_VERSION" ] || fail "Mole sürümü doğrulanamadı"
 
 sign_mole_tree() {
@@ -489,7 +514,7 @@ install_to_app() {
     cp "$PAYLOAD/LICENSE" "$app/Contents/Resources/Mole-LICENSE.txt"
   fi
   if command -v codesign >/dev/null 2>&1; then
-    codesign --force --sign - "$app" >/dev/null 2>&1 || log "Uyarı: $app yeniden imzalanamadı."
+    codesign --force --options runtime --sign - "$app" >/dev/null 2>&1 || log "Uyarı: $app yeniden imzalanamadı."
   fi
 }
 

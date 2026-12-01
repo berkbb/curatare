@@ -50,3 +50,7 @@ ok "Lisanslar, ses efektleri ve simge doğrulandı"
 
 codesign --verify --deep --strict "$APP" || fail "codesign doğrulaması başarısız"
 ok "Kod imzası doğrulandı (codesign --verify --deep --strict)"
+
+codesign -d --verbose=2 "$APP" 2>&1 | grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(.*runtime.*\)' \
+  || fail "Sıkılaştırılmış çalışma zamanı (hardened runtime) etkin değil"
+ok "Sıkılaştırılmış çalışma zamanı etkin (codesign --options runtime)"

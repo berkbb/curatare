@@ -88,8 +88,11 @@ if command -v codesign >/dev/null 2>&1; then
       codesign --force --sign - "$helper"
     fi
   done
-  codesign --force --sign - "$MACOS_DIR/$APP_NAME"
-  codesign --force --sign - "$APP_BUNDLE"
+  # Sıkılaştırılmış çalışma zamanı (hardened runtime): DYLD_INSERT_LIBRARIES ile kod enjeksiyonunu ve imzasız
+  # kitaplık yüklemeyi engeller. Uygulama JIT, eklenti yükleme veya süreç içi Apple Events kullanmadığı için
+  # hiçbir istisna yetkisi (entitlement) verilmez.
+  codesign --force --options runtime --sign - "$MACOS_DIR/$APP_NAME"
+  codesign --force --options runtime --sign - "$APP_BUNDLE"
 fi
 
 echo "✓ Hazır: $APP_BUNDLE"
