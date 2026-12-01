@@ -47,7 +47,7 @@ echo "▸ Paketteki Mole: ${ENGINE_VERSION:-okunamadı}"
 
 echo "▸ Dağıtım dosyaları hazırlanıyor…"
 mkdir -p "$DIST"
-rm -f "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/SHA256SUMS.txt"
+rm -f "$DIST/$NAME.dmg" "$DIST/$NAME.dmg.sig" "$DIST/$NAME.dmg.relsig" "$DIST/SHA256SUMS.txt"
 
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/curatare-dmg.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
@@ -61,16 +61,26 @@ DMG_PATH="$DIST/$NAME.dmg"
 SIGNING_TOOL=(xcrun swift "$ROOT/Scripts/update_signing.swift")
 APP_PUBLIC_KEY="$(/usr/libexec/PlistBuddy -c 'Print :CuratareUpdatePublicEDKey' "$ROOT/Support/Info.plist" 2>/dev/null || true)"
 
-# Uygulama içi güncelleme Ed25519 imzasını zorunlu tutar; .sig üretilemiyorsa paketleme durur (imzasız dağıtım yok).
+# Uygulama içi güncelleme Ed25519 imzasını zorunlu tutar; imzalar üretilemiyorsa paketleme durur (imzasız dağıtım yok).
+# .sig yalnızca dosyayı kapsar ve daha önce kurulmuş sürümler onu ister; .relsig sürüm numarasını da kapsar ve bu
+# sürümden itibaren uygulama onu zorunlu tutar (eski bir DMG yeni sürüm diye sunulamaz).
 [ -n "$APP_PUBLIC_KEY" ] || { echo "HATA: Support/Info.plist içinde CuratareUpdatePublicEDKey yok; DMG imzalanamaz." >&2; exit 1; }
 KEYCHAIN_PUBLIC_KEY="$("${SIGNING_TOOL[@]}" public-key 2>/dev/null || true)"
 if [ -n "$KEYCHAIN_PUBLIC_KEY" ] && [ "$APP_PUBLIC_KEY" = "$KEYCHAIN_PUBLIC_KEY" ]; then
   echo "▸ DMG imzalanıyor (Ed25519)…"
-  "${SIGNING_TOOL[@]}" sign "$DMG_PATH" > "$DMG_PATH.sig"
-  "${SIGNING_TOOL[@]}" verify "$DMG_PATH" "$(cat "$DMG_PATH.sig")" "$APP_PUBLIC_KEY"
+  "${SIGNING_TOOL[@]}" sign "$DMG_PATH" > "$DMG_PATH.sig" \
+    || { echo "HATA: İmza (.sig) üretilemedi." >&2; exit 1; }
+  "${SIGNING_TOOL[@]}" verify "$DMG_PATH" "$(cat "$DMG_PATH.sig")" "$APP_PUBLIC_KEY" \
+    || { echo "HATA: İmza (.sig) doğrulanamadı." >&2; exit 1; }
   echo "✓ İmza doğrulandı ($DMG_PATH.sig)"
+  echo "▸ Sürüme bağlı imza üretiliyor (Ed25519, $VERSION)…"
+  "${SIGNING_TOOL[@]}" sign-release "$VERSION" "$DMG_PATH" > "$DMG_PATH.relsig" \
+    || { echo "HATA: Sürüme bağlı imza (.relsig) üretilemedi." >&2; exit 1; }
+  "${SIGNING_TOOL[@]}" verify-release "$VERSION" "$DMG_PATH" "$(cat "$DMG_PATH.relsig")" "$APP_PUBLIC_KEY" \
+    || { echo "HATA: Sürüme bağlı imza (.relsig) doğrulanamadı." >&2; exit 1; }
+  echo "✓ Sürüme bağlı imza doğrulandı ($DMG_PATH.relsig)"
 else
-  echo "HATA: Keychain'deki Ed25519 imzalama anahtarı bulunamadı veya Info.plist'teki açık anahtarla eşleşmiyor; .sig üretilemedi." >&2
+  echo "HATA: Keychain'deki Ed25519 imzalama anahtarı bulunamadı veya Info.plist'teki açık anahtarla eşleşmiyor; .sig ve .relsig üretilemedi." >&2
   exit 1
 fi
 
@@ -78,7 +88,7 @@ echo "▸ SHA-256 özetleri oluşturuluyor…"
 (cd "$DIST" && shasum -a 256 "$NAME.dmg" > SHA256SUMS.txt)
 
 echo "✓ Paketler hazır:"
-READY_FILES=("$DIST/$NAME.dmg" "$DIST/SHA256SUMS.txt" "$DMG_PATH.sig")
+READY_FILES=("$DIST/$NAME.dmg" "$DIST/SHA256SUMS.txt" "$DMG_PATH.sig" "$DMG_PATH.relsig")
 for file in "${READY_FILES[@]}"; do
   printf '   %s\t%s\n' "$(du -h "$file" | cut -f1)" "$file"
 done

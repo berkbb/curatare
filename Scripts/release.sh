@@ -58,6 +58,12 @@ awk -v heading="## [$VERSION]" '
   found { print }
 ' CHANGELOG.md > "$NOTES"
 [ -s "$NOTES" ] || fail "CHANGELOG.md içinde '## [$VERSION]' bölümü bulunamadı"
+# GitHub sürüm notunu 125.000 karakterle sınırlar; daha uzun bir bölüm etiket gönderildikten sonra yayımı durdururdu.
+# Sınıra yaklaşan bölüm yerine CHANGELOG.md'nin o etiketteki hâline bağlantı yazılır.
+if [ "$(wc -c < "$NOTES")" -gt 120000 ]; then
+  printf 'The full list of changes in %s is longer than a GitHub release body allows; see the `## [%s]` section of [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md).\n' \
+    "$VERSION" "$VERSION" "$REPO" "$TAG" > "$NOTES"
+fi
 cat >> "$NOTES" <<'EOF'
 
 ---
@@ -66,8 +72,9 @@ EOF
 
 # --- Paketleme ---------------------------------------------------------------
 "$ROOT/Scripts/package.sh" "${PACKAGE_ARGS[@]+"${PACKAGE_ARGS[@]}"}"
-# Ed25519 imzası (.sig) zorunludur: uygulama içi güncelleme imzasız sürümü kabul etmez.
-ASSETS=("dist/$NAME.dmg" "dist/SHA256SUMS.txt" "dist/$NAME.dmg.sig")
+# Ed25519 imzaları zorunludur: uygulama içi güncelleme imzasız sürümü kabul etmez. Daha önce kurulmuş sürümler .sig,
+# bu sürümden itibaren uygulama sürüme bağlı .relsig ister.
+ASSETS=("dist/$NAME.dmg" "dist/SHA256SUMS.txt" "dist/$NAME.dmg.sig" "dist/$NAME.dmg.relsig")
 for asset in "${ASSETS[@]}"; do [ -f "$asset" ] || fail "$asset oluşmadı"; done
 
 # --- Etiket ve GitHub sürümü -------------------------------------------------
