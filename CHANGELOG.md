@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-01
+
+### Security
+- **Trash History trusts only Curatare's own registry:** a `Curatare-*` folder in the Trash that carries its own `manifest.json` (for example from an unpacked archive) was listed as a batch and could name any folder to purge and any path to restore into. Manifests found in the Trash are no longer read; batches come only from `trash-batches.json`. A batch folder must be a real folder directly inside the Trash with a `Curatare-` name, and item paths that are absolute, contain `..` or pass through a symbolic link out of the batch are skipped. Batches that exist only as a folder in the Trash (registry lost) are no longer listed. Tests: `DatedTrashTests`.
+- **In-app update requires the Ed25519 signature:** a release without a `.dmg.sig` was accepted when `SHA256SUMS.txt` matched, although that file comes from the same release. The signature is now mandatory and the checksum is an additional check; a release without a signature offers only **Open Release Page**. `Scripts/package.sh` and `Scripts/release.sh` stop when the `.sig` cannot be produced. Tests: `AppUpdateDownloadTests`.
+- **Engine lookup and hardened runtime:** Mole is no longer taken from Homebrew paths automatically (bundled engine by default, the in-app updated copy when newer, or the custom path chosen in Settings), the `CURATARE_MOLE` environment override works only in debug builds, and the engine version is read from the script's `VERSION` line instead of running `mole --version` at launch. `Scripts/build_app.sh` signs with the hardened runtime (`--options runtime`, no entitlements) and `Scripts/verify_bundle.sh` checks it. Tests: `EngineLocatorPreferenceTests`.
+- **Mole updater fails closed on helper digests:** `Scripts/update-mole.sh` refuses an `analyze-go` / `status-go` download whose SHA-256 digest is missing from the release data (it was skipped before), checks that the downloaded script's `VERSION` matches the release tag, and no longer runs the downloaded script during installation. Upstream publishes no signature or digest for the source archive, so that archive still rests on HTTPS to `github.com` and on the `tw93/Mole` repository.
+- **Build-artifact scan no longer runs a repository's own commands:** `git ls-files` honoured `core.fsmonitor` from each repository's `.git/config`. Git now runs with that setting disabled, without system or user configuration, in a sandbox without network or write access. Tests: `ExtendedAndMoleTests`.
+
+### Fixed
+- **SmartDelete protects apps that are still installed:** leftovers were collected without knowing the installed apps, so the data of a sibling edition (for example a "Dev" or "Canary" build) was offered and moved in one click. Installed apps are now scanned for every event, nothing is offered while an app with the same bundle identifier is still installed (an updater trashing the old copy), the button opens a list with checkboxes before anything moves, and the running-process check stays on. Tests: `LaunchdAndDiagnosticsTests`, `CuratareAppTests`.
+- **Maintenance tasks report their real result:** QuickLook, font cache, LaunchServices, snapshot thinning and print queue tasks were shown as completed whatever the command returned; they now fail on a non-zero exit code or a timeout. A Spotlight rebuild that `mdutil` refuses hands over the `sudo mdutil -E /` command, and a diagnostic report prune that could not move its files is reported as failed. Tests: `SystemTweaksTests`.
+- **Restoring over newer data keeps that data listed:** the item displaced by a restore was parked as an unlisted `.conflict` entry inside the restored batch and was deleted with it on purge. It now goes to its own batch ("Items Replaced by a Restore") that can be restored or purged separately; `.conflict` entries left by earlier versions are moved to a listed batch before their batch is purged. Localized in English, Turkish and Romanian. Tests: `DatedTrashTests`.
+
 ## [1.2.2] - 2026-11-28
 
 ### Changed
