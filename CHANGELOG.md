@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
+### Changed
+
+- **Apple Silicon (`arm64`) only:** Dropped Intel (`x86_64`) support; `Scripts/build_app.sh`, `Scripts/package.sh`, `Scripts/verify_bundle.sh`, and `Scripts/update-mole.sh` now build, package, and verify `arm64`-only binaries.
+- **Vendored Mole Go helpers updated to `arm64`-only:** Replaced the universal `Vendor/mole/bin/analyze-go` and `Vendor/mole/bin/status-go` helpers with `arm64`-only binaries.
+- **Repository renamed to `berkbb/curatare`:** Updated `CuratareRepository` in `Support/Info.plist`, `AppUpdater` fallback, `AppSettings`, tests, and documentation from `berkbb/curatare-mac-universal` to `berkbb/curatare`.
+
 ## [1.2.3] - 2026-12-01
 
 ### Security
