@@ -936,7 +936,7 @@
 "moleUpdateAlertFailed" = "Mole update check failed: %@";
 "updateAppTitle" = "Curatare for macOS";
 "updateMoleTitle" = "Mole CLI & Go Helpers";
-"updateAppSubtitle" = "Universal System Cleaner & Library Leftovers Auditor";
+"updateAppSubtitle" = "macOS System Cleaner & Library Leftovers Auditor";
 "updateMoleSubtitle" = "Embedded Maintenance & Disk Analysis Engine";
 "updateCheckingApp" = "Checking for Curatare updates";
 "settingsReset" = "Reset All Settings";
@@ -969,7 +969,7 @@
 
 "aboutVersion" = "Version %@ (%@)";
 "aboutPoweredBy" = "Powered by Mole %@ (tw93/mole) & the Library Audit Engine";
-"aboutEngineCredit" = "Universal macOS 26 (arm64 + x86_64) · Non-destructive dated ~/.Trash architecture";
+"aboutEngineCredit" = "Apple Silicon (arm64) macOS 26 · Non-destructive dated ~/.Trash architecture";
 "aboutEngineWebsite" = "Mole Website";
 "aboutLicense" = "Mole License (GPL-3.0)";
 "aboutAppLicense" = "Curatare License";

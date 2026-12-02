@@ -46,7 +46,7 @@
 	<key>CFBundleVersion</key>
 	<string>7</string>
 	<key>CuratareRepository</key>
-	<string>berkbb/curatare-mac-universal</string>
+	<string>berkbb/curatare</string>
 	<key>CuratareUpdatePublicEDKey</key>
 	<string>ugIpfYfpgjMoIIL0Zaj63kkJPAVaRTiQ9Rc8zW4C45c=</string>
 	<key>LSApplicationCategoryType</key>

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Curatare'ı dağıtıma hazır paketler: evrensel .app, .dmg (Mole motoru dahil).
+# Curatare'ı dağıtıma hazır paketler: arm64 .app, .dmg (Mole motoru dahil).
 #
 # Kullanım: package.sh [--skip-tests] [--update-mole]
 #   --skip-tests   Testleri çalıştırmadan paketle

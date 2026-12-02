@@ -2,7 +2,7 @@
 import Foundation
 import AppKit
 
-/// Mole (`tw93/mole`) CLI betikleri ve universal Go yardımcıları (`status-go`, `analyze-go`) ile köprü.
+/// Mole (`tw93/mole`) CLI betikleri ve `arm64` Go yardımcıları (`status-go`, `analyze-go`) ile köprü.
 public struct MoleSystemStatus: Sendable, Codable, Equatable {
     public struct CPUInfo: Sendable, Codable, Equatable {
         public let usage: Double

@@ -1,9 +1,9 @@
 # AGENTS.md — Primary Constitution & L3 Persona Governance (`Curatare`)
 
-> **Repository:** `curatare-mac-universal` (`com.babadogantech.curatare`)
-> **Platform:** macOS 26 (Tahoe) and later — Universal Binary (`arm64` + `x86_64`)
+> **Repository:** `curatare` (`com.babadogantech.curatare`)
+> **Platform:** macOS 26 (Tahoe) and later — Apple Silicon (`arm64`)
 > **Language & Stack:** Swift 6.2 (`swift-tools-version: 6.2`), SwiftUI (Liquid Glass), AppKit
-> **Core Engine:** `Mole` (`tw93/mole` CLI + universal `analyze-go` & `status-go` helpers, bundled under `Contents/Resources/mole/` with `Contents/MacOS/mole` entry symlink, updatable from GitHub releases via `Scripts/update-mole.sh`)
+> **Core Engine:** `Mole` (`tw93/mole` CLI + `arm64` `analyze-go` & `status-go` helpers, bundled under `Contents/Resources/mole/` with `Contents/MacOS/mole` entry symlink, updatable from GitHub releases via `Scripts/update-mole.sh`)
 > **License:** GPL-3.0-or-later
 > **Memory Tier:** L3 Persona & Constitutional Governance (TencentDB Agent Memory Architecture)
 
@@ -52,7 +52,7 @@ All agents operating in this repository must prioritize **data safety, reversibi
 | `Package.swift` | SwiftPM manifest (`CuratareCore`, `Curatare`, `CuratareCoreTests`, `CuratareAppTests`). |
 | `Sources/CuratareCore/` | Engine locator/updater, Mole bridge (`status-go`, `analyze-go`, `mole` CLI), `ProtectionRules`, `PortableRules` (portable JSON export and import of the custom whitelist and Mole purge paths), `DatedTrash` (reversible `~/.Trash/Curatare-...` batches), `LibraryScanner` (Steps 1–6, Groups A–E, `sudo` one-liner generator), `ExtendedScanners` (GitHub build artifacts, AI footprint, Browser/App caches, language ecosystems, Time Machine snapshots), `HomebrewScanner`, `DuplicateFinder` (APFS clone-aware duplicate downloads, SHA-256), `AppUninstaller`, `TrashWatcher` (SmartDelete), `SystemTweaks` (user-level tweaks through `PreferenceStoreProtocol`), `SystemInfoCenter` (System Center, S.M.A.R.T.), `FileChecksum`, `FullDiskAccess`, `SandboxProfile`, `CommandRunner`, `ChildProcessGuard`, `AppLog`, `AppUpdate`, `Localization`. |
 | `Sources/Curatare/` | `@MainActor` SwiftUI app (`CuratareApp`, `AppModel`, `AppSettings`, `FinderService`, `ContentView`, `LibraryAuditView`, `UninstallerView`, `DevAICleanupView`, `BrowserCachesView`, `DiskAnalyzerView` (with the `DuplicateDownloadsView` sub-tab), `SystemStatusView`, `TrashHistoryView`, `SettingsView` (with `PortableRulesSection`), `LogView`, `AboutView`). Code layout: `AppModel.swift` keeps the stored state, `init` and launch work; each feature's methods live in `AppModel+<Feature>.swift` extensions, shared enums in `AppModelTypes.swift`. Every studio view has its own file, and the two largest views are split by sub-tab into `SystemStatusView+<Tab>.swift` and `UninstallerView+<Panel>.swift` extensions. |
-| `Vendor/mole/` | Bundled Mole scripts (`mole`, `bin/*.sh`, `lib/**`) and universal Mach-O helpers (`bin/analyze-go`, `bin/status-go`), populated and updated by `Scripts/update-mole.sh`. |
+| `Vendor/mole/` | Bundled Mole scripts (`mole`, `bin/*.sh`, `lib/**`) and `arm64` Mach-O helpers (`bin/analyze-go`, `bin/status-go`), populated and updated by `Scripts/update-mole.sh`. |
 | `Resources/` | `AppIcon.icns` and `tr.lproj`, `en.lproj`, `ro.lproj` localization tables (`Localizable.strings`, `InfoPlist.strings`, `ServicesMenu.strings`). |
 | `Scripts/` | `update-mole.sh`, `build_app.sh`, `package.sh`, `release.sh`, `set-version.sh`, `verify_bundle.sh`, `make_icon.swift`, `update_signing.swift`. |
 | `Tests/` | `CuratareCoreTests` and `CuratareAppTests` Swift Testing suites. |

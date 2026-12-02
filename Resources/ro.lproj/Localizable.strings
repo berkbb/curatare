@@ -936,7 +936,7 @@
 "moleUpdateAlertFailed" = "Verificarea actualizării Mole a eșuat: %@";
 "updateAppTitle" = "Curatare pentru macOS";
 "updateMoleTitle" = "Utilitare Mole CLI & Go";
-"updateAppSubtitle" = "Curățător de Sistem Universal și Auditor Reziduuri Bibliotecă";
+"updateAppSubtitle" = "Curățător de Sistem macOS și Auditor Reziduuri Bibliotecă";
 "updateMoleSubtitle" = "Motor Încorporat de Mentenanță și Analiză Disc";
 "updateCheckingApp" = "Se verifică actualizările Curatare";
 "settingsReset" = "Resetează toate setările";
@@ -969,7 +969,7 @@
 
 "aboutVersion" = "Versiunea %@ (%@)";
 "aboutPoweredBy" = "Bazat pe Mole %@ (tw93/mole) și Motorul de Audit al Bibliotecii";
-"aboutEngineCredit" = "Universal macOS 26 (arm64 + x86_64) · Arhitectură nedistructivă cu loturi datate în ~/.Trash";
+"aboutEngineCredit" = "Apple Silicon (arm64) macOS 26 · Arhitectură nedistructivă cu loturi datate în ~/.Trash";
 "aboutEngineWebsite" = "Site Web Mole";
 "aboutLicense" = "Licență Mole (GPL-3.0)";
 "aboutAppLicense" = "Licență Curatare";

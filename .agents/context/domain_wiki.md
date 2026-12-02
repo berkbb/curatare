@@ -7,15 +7,15 @@
 
 ## 1. System Overview
 
-**Curatare** (`com.babadogantech.curatare`) is a universal macOS system cleaner, library auditor, app/plugin uninstaller, developer/AI cache cleaner, disk analyzer, and system optimizer (`arm64` + `x86_64`, macOS 26+) split into two SwiftPM targets:
+**Curatare** (`com.babadogantech.curatare`) is an Apple Silicon (`arm64`) macOS system cleaner, library auditor, app/plugin uninstaller, developer/AI cache cleaner, disk analyzer, and system optimizer (macOS 26+) split into two SwiftPM targets:
 - **`CuratareCore`**: Mole engine discovery/updating (`EngineLocator`, `EngineUpdater`), `MoleBridge` (`status-go`, `analyze-go`, `mole` CLI), `ProtectionRules` (`library_clean.md` Do-Not-Touch invariants), `DatedTrash` (reversible dated batches in `~/.Trash/Curatare-YYYY-MM-DD-HHmmss`), `LibraryScanner` (Steps 1–6, Groups A–E, safe `sudo` command generator), `ExtendedScanners` (GitHub build artifacts, AI tools footprint, Browser/App heavy caches, Time Machine local snapshots), `DuplicateFinder` (identical files in `~/Downloads`: size buckets, then SHA-256; paths sharing an APFS clone ID (`ATTR_CMNEXT_CLONEID`) or an inode count as one copy), `AppUninstaller` (Applications, Widgets, Plugins, associated files discovery), `TrashWatcher` (SmartDelete `~/.Trash` monitor), `HomebrewScanner`, `SystemTweaks` (`SystemTweakManager`, typed `PreferenceStoreProtocol`), `SystemInfoCenter` (`SystemCenterCollector`, S.M.A.R.T.), `FileChecksum`, `FullDiskAccess`, `SandboxProfile`, `CommandRunner`, `ChildProcessGuard`, `AppLog`, `AppUpdate`, and `Localization`.
 - **`Curatare`**: `@MainActor` SwiftUI Liquid Glass application (`AppModel`, `AppSettings`, `FinderService`, 9 studio sections (`StudioSection`: home, libraryAudit, uninstaller, homebrew, devAndAI, browserAndCaches, diskAnalyzer, systemStatus, trashHistory), menu bar monitor, log viewer, settings, and about sheets).
 
 ## 2. Three Integrated Pillars
 
 ### Pillar A: Mole Engine (`tw93/mole`)
-- Bundled under `Contents/Resources/mole/` (`mole`, `bin/*.sh`, `lib/**`, universal `bin/analyze-go`, universal `bin/status-go`) with `Contents/MacOS/mole -> ../Resources/mole/mole`.
-- Updated from `https://api.github.com/repos/tw93/Mole/releases/latest` via `Scripts/update-mole.sh` (`Mole-Guncelle.command` or in-app Settings/Menu), downloading source scripts and merging `binaries-darwin-arm64.tar.gz` + `binaries-darwin-amd64.tar.gz` via `lipo -create` (or compiling universal binaries with `go build` + `lipo`).
+- Bundled under `Contents/Resources/mole/` (`mole`, `bin/*.sh`, `lib/**`, `arm64` `bin/analyze-go`, `arm64` `bin/status-go`) with `Contents/MacOS/mole -> ../Resources/mole/mole`.
+- Updated from `https://api.github.com/repos/tw93/Mole/releases/latest` via `Scripts/update-mole.sh` (`Mole-Guncelle.command` or in-app Settings/Menu), downloading source scripts and `arm64` binaries (`analyze-darwin-arm64`, `status-darwin-arm64`; or compiling `arm64` binaries with `go build`).
 - JSON & CLI contracts:
   - `bin/status-go --json`: returns CPU, memory, swap, disks, disk I/O, network rates, uptime, top processes, and `health_score` (0–100).
   - `bin/analyze-go --json <path>`: returns hierarchical directory size breakdown (`entries`, `total_size`, `total_files`).
@@ -79,7 +79,7 @@ Curatare achieves 100% feature coverage across all 8 core functional areas of in
    - MD5, SHA-1, and SHA-256 hash calculator (`computeHashes(for:)`) with auto-matching verification (`verify(expected:)`).
 4. **Files & Caches:** 5-group orphan cleaning, 12 developer language ecosystem package caches (pip, cargo, npm, gradle, maven, swiftpm, pub, ccache, go-build, etc.), AI tool caches (Ollama, LM Studio, HuggingFace), browser site storage (Safari, Chrome, Arc, Brave, Edge, Firefox), and Xcode archives.
 5. **Security Center (`SystemSecurityStatus`, `MoleBridge.fetchSecurityStatus`):** Live status indicators for SIP, FileVault, Gatekeeper, XProtect & XProtect Remediator definitions, and Lockdown Mode.
-6. **Disk Analyzer (`DiskAnalyzerView`):** Multi-level interactive disk tree powered by native universal `analyze-go`.
+6. **Disk Analyzer (`DiskAnalyzerView`):** Multi-level interactive disk tree powered by native `arm64` `analyze-go`.
 7. **macOS Tweaks (`SystemTweakManager` in `SystemTweaks.swift`; user-level preferences only):**
    - **30 boolean `SystemTweakItem`s** across the Finder, Dock, Screenshot, Disk & Network and System categories.
      - Items with an `enabledValue` write a typed value when on and remove the key when off: `autohide-delay` 0, `autohide-time-modifier` 0, `QLPanelAnimationDuration` 0, `NSToolbarTitleViewRolloverDelay` 0, `AnimateWindowZoom` false, `AnimateInfoPanes` false.

@@ -26,9 +26,9 @@ UPDATER="$APP/Contents/Resources/Scripts/update-mole.sh"
 
 for bin in "$MAIN_BIN" "$ANALYZE_BIN" "$STATUS_BIN"; do
   ARCHS="$(lipo -archs "$bin")"
-  [[ "$ARCHS" == *arm64* ]] && [[ "$ARCHS" == *x86_64* ]] || fail "$bin universal değil ($ARCHS)"
+  [ "$ARCHS" = "arm64" ] || fail "$bin yalnızca arm64 değil ($ARCHS)"
 done
-ok "Universal ikililer doğrulandı (Curatare, analyze-go, status-go: arm64 + x86_64)"
+ok "arm64 ikililer doğrulandı (Curatare, analyze-go, status-go: arm64)"
 
 MOLE_VER="$("$MOLE_LINK" --version 2>/dev/null | awk '/Mole version/ { v=$3 } END { print v }')"
 [ -n "$MOLE_VER" ] || fail "Gömülü Mole çalıştırılamadı"

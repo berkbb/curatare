@@ -16,7 +16,7 @@ import Testing
         homeDirectoryURL: tempRoot,
         startBackgroundWatchers: false
     )
-    let page = URL(string: "https://github.com/berkbb/curatare-mac-universal/releases/tag/v9.9.0")!
+    let page = URL(string: "https://github.com/berkbb/curatare/releases/tag/v9.9.0")!
     let release = AppRelease(version: "9.9.0", tag: "v9.9.0", htmlURL: page, dmgURL: page, signatureURL: page, notes: "")
 
     await model.downloadAndVerifyAppUpdate(release: release) { _ in

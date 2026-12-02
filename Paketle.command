@@ -1,5 +1,5 @@
 #!/bin/bash
-# Finder'da çift tıklayınca Curatare'ı paketler (.app, .dmg; Mole motoru dahil, evrensel).
+# Finder'da çift tıklayınca Curatare'ı paketler (.app, .dmg; Mole motoru dahil, arm64).
 cd "$(dirname "$0")" || exit 1
 ./Scripts/package.sh "$@"
 STATUS=$?

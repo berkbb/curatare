@@ -32,8 +32,8 @@ update them directly from official `tw93/Mole` GitHub releases via `Scripts/upda
 ## Arhivar & Copiator (derived components)
 
 Some components of Curatare are derived from Arhivar (GPL-3.0, © Babadogan Tech and Edu,
-https://github.com/berkbb/arhivar-mac-universal) and Copiator (GPL-3.0-or-later, © Babadogan Tech and Edu,
-https://github.com/berkbb/copiator-mac-universal): the process runner, `ChildProcessGuard`, the `sandbox-exec`
+https://github.com/berkbb/arhivar) and Copiator (GPL-3.0-or-later, © Babadogan Tech and Edu,
+https://github.com/berkbb/copiator): the process runner, `ChildProcessGuard`, the `sandbox-exec`
 profile generator, disk space helpers, open-safety helpers, the localization engine, the update checker and Ed25519
 signature verification, the log console, and the build, packaging and release scripts.
 

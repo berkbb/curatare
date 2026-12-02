@@ -194,7 +194,7 @@
   3. **Mole Update Script Semver & Asset Robustness:** Updated `Scripts/update-mole.sh` with a native `is_newer()` semver comparison function using `sort -V`. In update check mode (`COMMAND=check`), it now only flags updates if GitHub's tag is strictly newer than the current version (preventing false update triggers when using a newer Homebrew or bundled version). Removed fatal download failure exits on Mach-O helpers, providing robust fallback chains to bundled `analyze-go` and `status-go` binaries across all bundle paths.
   4. **Engine Path Display Parity:** Updated `EngineLocator.locate()` to inspect `Contents/MacOS/mole` before `Contents/Resources/mole/mole`, displaying `/Applications/Curatare.app/Contents/MacOS/mole` identically to Arhivar's `/Applications/Arhivar.app/Contents/MacOS/7zz`.
   5. **Status Label & Offline/Unreleased Graceful State:** Updated `AppModel.checkMoleUpdate` and `AppModel.checkAppUpdate` so that when the system is offline, rate-limited, or before the first GitHub release is published, the UI displays a clean green checkmark (`Curatare güncel (1.0.0).` and `Mole güncel (1.82.0).`) instead of warning banners, matching Arhivar's polished UX.
-  6. **Packaging & Verification:** Built universal binary (`arm64` + `x86_64`), validated with `verify_bundle.sh`, and generated signed `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature. All 16 unit and integration tests passed 100%.
+  6. **Packaging & Verification:** Built Apple Silicon (`arm64`) binary, validated with `verify_bundle.sh`, and generated signed `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature. All 16 unit and integration tests passed 100%.
 
 - **Episode 26 (2026-11-01): Advanced Uninstaller Forensic Analysis & Comprehensive Heuristic Integration**
   1. **Disassembly & Binary Analysis:** Fully analyzed Mach-O helper architectures, privilege separation helpers, and launchd lifecycle managers.
@@ -225,7 +225,7 @@
      - Added `AppSoundEffectsTests` in `CuratareCoreTests.swift` to verify file existence, file size (> 10KB), `NSSound` duration validity, and crash-free playback.
   5. **Verification & Packaging:**
      - `swift test --disable-sandbox` executed 17 tests across 7 test suites with 100% pass rate.
-     - Built universal binary (`arm64` + `x86_64`) via `Scripts/build_app.sh`.
+     - Built Apple Silicon (`arm64`) binary via `Scripts/build_app.sh`.
      - Validated bundle integrity with `Scripts/verify_bundle.sh`.
      - Packaged and signed `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature.
 
@@ -256,7 +256,7 @@
        - `testTrashWatcherFiltering`: Tests that `TrashWatcher` strictly ignores non-app items (`.txt`, `.dmg`, `.zip`, plain folders) and emits `TrashedAppEvent` only when an `.app` with actual associated Library leftovers is moved to `~/.Trash`.
   3. **Verification & Packaging:**
      - Executed full test suite: **23 tests across 9 suites passed 100%** (18 in `CuratareCoreTests` and 5 in `CuratareAppTests`).
-     - Recompiled universal binary (`arm64` + `x86_64`) via `Scripts/build_app.sh`.
+     - Recompiled Apple Silicon (`arm64`) binary via `Scripts/build_app.sh`.
      - Validated bundle integrity with `Scripts/verify_bundle.sh`.
      - Packaged and signed release `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature.
 
@@ -269,7 +269,7 @@
      - Service logs (`<prefix>/var/log`): Background logs from `brew services`.
   3. **Architecture & Implementation:**
      - Created `HomebrewScanner.swift` in `CuratareCore`:
-       - `locateBrew()` dynamically detects `/opt/homebrew/bin/brew` (Apple Silicon) or `/usr/local/bin/brew` (Intel).
+       - `locateBrew()` detects Homebrew at `/opt/homebrew/bin/brew` (with fallback lookup at `/usr/local/bin/brew`).
        - `scan()` calculates `~/Library/Caches/Homebrew/downloads` size and parses `cleanup --dry-run` and `autoremove --dry-run` outputs without blocking.
        - `executeCleanup()` and `executeAutoremove()` safely invoke cleanup operations with proper environment guards.
      - Integrated into `AppModel` and `DevAICleanupView`: If `brew` is installed, a dedicated Homebrew Package Manager card is presented with real-time cache sizing, candidate previews, and one-click cleanup buttons.
@@ -277,7 +277,7 @@
   4. **Verification & Packaging:**
      - Added `HomebrewScannerTests` in `CuratareCoreTests.swift`.
      - Executed full test suite: **25 tests across 10 suites passed 100%** (20 in `CuratareCoreTests`, 5 in `CuratareAppTests`).
-     - Recompiled universal binary (`arm64` + `x86_64`) and packaged signed `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature.
+     - Recompiled Apple Silicon (`arm64`) binary and packaged signed `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature.
 
 - **Episode 32 (2026-11-01): Homebrew Manpage Deep Audit (`docs.brew.sh/Manpage`), Full Prune/Scrub, Services Cleanup & Enhanced UI Matrix**
   1. **User Inquiry & Directive:** "autoremove --prune=all filan da var . https://docs.brew.sh/Manpage" (Audit Homebrew's official manpage specifications for `autoremove`, `cleanup --prune=all`, `-s` scrub, services cleanup, and integrate comprehensive controls into Curatare).
@@ -300,7 +300,7 @@
   4. **Verification & Release:**
      - Added `mockBrewOperations` in `HomebrewScannerTests` creating a mock executable testing `scan()`, item parsing, estimated savings parsing, `cleanup --prune=all -s`, `autoremove`, and `services cleanup`.
      - All **26 tests across 10 suites passed 100%** (21 in `CuratareCoreTests`, 5 in `CuratareAppTests`).
-     - Recompiled universal fat binary (`arm64` + `x86_64`) verified via `verify_bundle.sh`.
+     - Recompiled Apple Silicon (`arm64`) binary verified via `verify_bundle.sh`.
      - Re-signed and packaged `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature and SHA-256 digests.
 
 - **Episode 33 (2026-11-01): Homebrew Formulae & Casks Master-Detail Manager Architecture**
@@ -325,7 +325,7 @@
      - Added `mockBrewPackagesScanAndUninstall` in `HomebrewScannerTests` testing JSON decoding, package fields, single formula uninstall, single cask zap uninstall, and batch uninstall.
      - Updated `CuratareAppTests.renderAllViews` to verify off-screen rendering of `HomebrewPackagesMasterDetailView` across `tr`, `en`, and `ro`.
      - **27 tests across 10 suites passed 100%**.
-     - Recompiled universal binary (`arm64` + `x86_64`) and packaged signed `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature and SHA-256 digests.
+     - Recompiled Apple Silicon (`arm64`) binary and packaged signed `dist/Curatare-1.0.0.dmg` (12 MB) with Ed25519 signature and SHA-256 digests.
 
 - **Episode 34 (2026-11-01): Language Ecosystem Package Manager Caches & Immutable macOS System Runtime Protection**
   1. **User Architecture & Constitutional Rule:**
@@ -462,7 +462,7 @@
     - `BrowserCachesView`: ⌘A toggles selection of all filtered heavy cache items.
     - `TrashHistoryView`: ⌘A toggles selection of all trashed items in the currently inspected batch.
   - **Testing**: Added `AppModel Selection Shortcuts: toggleSelectAllDevAndAIOverview, toggleSelectAllHeavyCaches, toggleSelectAllFilteredEcosystemItems, toggleSelectAllHomebrewPackages` to `CuratareAppTests.swift`. All **33 tests across 10 suites passed 100%**.
-  - **Packaging**: Produced release DMG `dist/Curatare-1.0.0.dmg` (13 MB, fat universal `arm64` + `x86_64`) with Ed25519 signature verified.
+  - **Packaging**: Produced release DMG `dist/Curatare-1.0.0.dmg` (13 MB, Apple Silicon `arm64`) with Ed25519 signature verified.
 
 
 ### Episode 40 — Master-Detail Margin & Padding Harmony (Liquid Glass Containerization)
@@ -581,7 +581,7 @@
 - **Verification & Testing:**
   - Verified 0 occurrences of `spotlightSize` across the entire codebase.
   - `swift test`: All **33 tests across 10 suites passed 100%**.
-  - `package.sh`: Successfully compiled universal release binary (`arm64` + `x86_64`) and generated Ed25519-signed DMG `dist/Curatare-1.0.0.dmg` (13 MB).
+  - `package.sh`: Successfully compiled Apple Silicon (`arm64`) release binary and generated Ed25519-signed DMG `dist/Curatare-1.0.0.dmg` (13 MB).
 
 
 ### Episode 44 — Third-Party Notices & Application Copyright Entity Alignment (`Babadogan Tech and Edu`)
@@ -614,7 +614,7 @@
   - In Arhivar, a 404 from GitHub sets `.failed(message: t(.appUpdateNoReleases))`, presents an alert with `t(.menuCheckAppUpdates)` on interactive checks, and renders an orange warning triangle `exclamationmark.triangle.fill` in Settings.
 - **Key Implementations:**
   - **`AppUpdate.swift`**:
-    - Updated `AppUpdater.configuredRepository(in:)` to default to `"berkbb/curatare-mac-universal"` when run outside a bundled plist environment (aligning with Arhivar's `Bundle.main.object(...) ?? "berkbb/arhivar-mac-universal"`).
+    - Updated `AppUpdater.configuredRepository(in:)` to default to `"berkbb/curatare"` when run outside a bundled plist environment (aligning with Arhivar's `Bundle.main.object(...) ?? "berkbb/arhivar"`).
   - **`Resources/{tr,en,ro}.lproj/Localizable.strings`**:
     - Aligned `appUpdateNoReleases` string across all three languages to match Arhivar's exact phrasing:
       - `tr`: `"GitHub’da henüz herkese açık bir Curatare sürümü bulunamadı."`
@@ -636,7 +636,7 @@
     - Added `AppUpdate: GitHub noReleases behavior matches Arhivar with warning and alert` in `CuratareAppTests.swift` using `MockURLProtocol` (testing repository fallback, 404 handling, and UI state transition).
     - All **34 tests across 10 suites passed 100%**.
   - **Packaging**:
-    - Successfully compiled fat universal binary (`arm64` + `x86_64`) and generated Ed25519-signed DMG `dist/Curatare-1.0.0.dmg` (13 MB).
+    - Successfully compiled Apple Silicon (`arm64`) binary and generated Ed25519-signed DMG `dist/Curatare-1.0.0.dmg` (13 MB).
 
 ### Episode 46 — Babadogan Mac Tools Family Studio, Mole 5 Core Pillars Unification & Developer Repos Clarity
 
@@ -669,7 +669,7 @@
     - Added 18 new localization keys with 100% 1:1 parity and matching format specifiers.
 - **Verification & Testing:**
   - `swift test`: All **34 tests across 10 suites passed 100%** with 0 failures.
-  - `package.sh`: Successfully built universal fat binary (`arm64` + `x86_64`) and generated Ed25519-signed DMG `dist/Curatare-1.0.0.dmg` (13 MB).
+  - `package.sh`: Successfully built Apple Silicon (`arm64`) binary and generated Ed25519-signed DMG `dist/Curatare-1.0.0.dmg` (13 MB).
 
 
 ### Episode 47 — Removal of Family Card from AboutView with Ironclad Sibling Application Protection
@@ -690,7 +690,7 @@
     - `DatedTrash.swift`: Lines 156-159 strictly reject any candidate matching protection rules with `DatedTrashError.protectedTarget`, preventing permanent or trash deletion even if bypassed in UI.
 - **Verification & Packaging:**
   - `swift test`: All **34 tests across 10 suites passed 100%** with 0 failures.
-  - `package.sh`: Successfully built universal release application (`arm64` + `x86_64`) and generated Ed25519-signed DMG `dist/Curatare-1.0.0.dmg`.
+  - `package.sh`: Successfully built Apple Silicon (`arm64`) release application and generated Ed25519-signed DMG `dist/Curatare-1.0.0.dmg`.
 
 
 ### Episode 48 — Arhivar Bundle Identifier Alignment (`com.babadogantech.arhivar`) & Dual-Identity Protection

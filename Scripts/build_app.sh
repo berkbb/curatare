@@ -1,5 +1,5 @@
 #!/bin/bash
-# Universal (arm64 + x86_64) Curatare.app uygulama paketini oluşturur ve içine
+# Apple Silicon (arm64) Curatare.app uygulama paketini oluşturur ve içine
 # gömülü Mole motorunu (Contents/Resources/mole + Contents/MacOS/mole) yerleştirir.
 set -euo pipefail
 
@@ -27,8 +27,8 @@ if [ ! -f "$ROOT_DIR/Resources/AppIcon.icns" ]; then
   xcrun swift -module-cache-path "$CLANG_MODULE_CACHE_PATH" Scripts/make_icon.swift "$ROOT_DIR/Resources/AppIcon.icns"
 fi
 
-echo "▸ $APP_NAME universal olarak derleniyor (arm64 + x86_64)…"
-BUILD_ARGS=(--disable-sandbox -c release --arch arm64 --arch x86_64)
+echo "▸ $APP_NAME derleniyor (arm64)…"
+BUILD_ARGS=(--disable-sandbox -c release --arch arm64)
 swift build "${BUILD_ARGS[@]}" --product "$APP_NAME"
 BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 

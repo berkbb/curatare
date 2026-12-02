@@ -18,8 +18,8 @@ swift test
 ```
 - **Expected Result:** All `CuratareCoreTests` and `CuratareAppTests` suites pass with zero residual files in `~/Library/Preferences` or `~/.Trash`.
 
-### Step 3: Build & Verify Universal App Bundle
+### Step 3: Build & Verify arm64 App Bundle
 ```bash
 ./Scripts/build_app.sh && ./Scripts/verify_bundle.sh
 ```
-- Verifies universal (`arm64` + `x86_64`) `Curatare`, universal `analyze-go` and `status-go`, bundled `Contents/Resources/mole/mole` + `Contents/MacOS/mole` symlink, `Scripts/update-mole.sh`, license files, trilingual `.lproj` string files, and `codesign --verify --deep --strict`.
+- Verifies `arm64` `Curatare`, `arm64` `analyze-go` and `status-go`, bundled `Contents/Resources/mole/mole` + `Contents/MacOS/mole` symlink, `Scripts/update-mole.sh`, license files, trilingual `.lproj` string files, and `codesign --verify --deep --strict`.

@@ -936,7 +936,7 @@
 "moleUpdateAlertFailed" = "Mole güncelleme denetimi başarısız: %@";
 "updateAppTitle" = "macOS için Curatare";
 "updateMoleTitle" = "Mole CLI & Go Yardımcıları";
-"updateAppSubtitle" = "Evrensel Sistem Temizleyici ve Kitaplık Denetçisi";
+"updateAppSubtitle" = "macOS Sistem Temizleyici ve Kitaplık Denetçisi";
 "updateMoleSubtitle" = "Gömülü Sistem Bakım ve Analiz Motoru";
 "updateCheckingApp" = "Curatare güncellemeleri denetleniyor";
 "settingsReset" = "Tüm Ayarları Sıfırla";
@@ -969,7 +969,7 @@
 
 "aboutVersion" = "Sürüm %@ (%@)";
 "aboutPoweredBy" = "Mole %@ (tw93/mole) ve Kitaplık Denetim Motoru ile güçlendirilmiştir";
-"aboutEngineCredit" = "Universal macOS 26 (arm64 + x86_64) · Kalıcı silme yapmayan tarihli ~/.Trash mimarisi";
+"aboutEngineCredit" = "Apple Silicon (arm64) macOS 26 · Kalıcı silme yapmayan tarihli ~/.Trash mimarisi";
 "aboutEngineWebsite" = "Mole Web Sitesi";
 "aboutLicense" = "Mole Lisansı (GPL-3.0)";
 "aboutAppLicense" = "Curatare Lisansı";

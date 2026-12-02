@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import CuratareCore
 
-private let repository = "berkbb/curatare-mac-universal"
+private let repository = "berkbb/curatare"
 
 @Test func parseFindsTheSignatureAndChecksumAssets() throws {
     func json(_ assets: [String]) -> Data {

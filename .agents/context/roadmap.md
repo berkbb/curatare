@@ -7,8 +7,8 @@
 
 ## 1. Delivered in v1.0
 
-- [x] **Universal macOS 26 Liquid Glass App (`arm64` + `x86_64`)** with Swift 6.2 strict concurrency.
-- [x] **Bundled Mole Engine (`Vendor/mole/`) & GitHub Updater (`Scripts/update-mole.sh`, `Mole-Guncelle.command`)** with universal (`arm64` + `x86_64`) `analyze-go` and `status-go` binaries.
+- [x] **Apple Silicon (`arm64`) macOS 26 Liquid Glass App** with Swift 6.2 strict concurrency.
+- [x] **Bundled Mole Engine (`Vendor/mole/`) & GitHub Updater (`Scripts/update-mole.sh`, `Mole-Guncelle.command`)** with `arm64` `analyze-go` and `status-go` binaries.
 - [x] **`library_clean.md` 5-Group Library Audit (`A`–`E`)**:
   - [x] Step 1: Deep installed bundle ID index (including iOS `Wrapper/*.app`, PreferencePanes, QuickLook, LaunchServices, Caskroom, LaunchAgents/Daemons).
   - [x] Step 2 (Group D): 11-folder `~/Library` reverse-DNS orphan detection with 3-component root matching.

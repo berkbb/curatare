@@ -15,4 +15,4 @@
 ./Scripts/update-mole.sh install --dest Vendor/mole
 ```
 - Queries `https://api.github.com/repos/tw93/Mole/releases/latest`.
-- Downloads the release tag source archive (`mole`, `bin/*.sh`, `lib/**`) and `binaries-darwin-arm64.tar.gz` + `binaries-darwin-amd64.tar.gz` (verifying `sha256` digests, or building universal binaries via `go build` + `lipo -create`), merges `analyze-go` and `status-go` into universal (`arm64` + `x86_64`) Mach-O binaries, and signs them ad-hoc.
+- Downloads the release tag source archive (`mole`, `bin/*.sh`, `lib/**`) and `analyze-darwin-arm64` + `status-darwin-arm64` (verifying `sha256` digests, or building `arm64` binaries via `go build`), installs `arm64` Mach-O binaries, and signs them ad-hoc.

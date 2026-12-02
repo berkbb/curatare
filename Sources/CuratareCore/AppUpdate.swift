@@ -193,7 +193,7 @@ public enum AppUpdater {
            Self.isValidRepository(repo) {
             return repo
         }
-        return "berkbb/curatare-mac-universal"
+        return "berkbb/curatare"
     }
 
     static func isValidRepository(_ repo: String) -> Bool {

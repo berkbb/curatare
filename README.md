@@ -1,6 +1,6 @@
 # Curatare
 
-Curatare (Romanian *Curățare* = Cleaning) is a native, high-assurance macOS system cleaner, library orphan auditor, application and plugin uninstaller, developer & AI cache cleaner, interactive disk usage analyzer, and system maintenance studio. Designed for macOS 26 (Tahoe) and later, it is written in **Swift 6.2** with **SwiftUI (Liquid Glass)** as a universal binary (`arm64` + `x86_64`).
+Curatare (Romanian *Curățare* = Cleaning) is a native, high-assurance macOS system cleaner, library orphan auditor, application and plugin uninstaller, developer & AI cache cleaner, interactive disk usage analyzer, and system maintenance studio. Designed for macOS 26 (Tahoe) and later, it is written in **Swift 6.2** with **SwiftUI (Liquid Glass)** for Apple Silicon (`arm64`).
 
 ![Curatare home screen in English](docs/screenshots/home-en.png)
 
@@ -9,7 +9,7 @@ Curatare (Romanian *Curățare* = Cleaning) is a native, high-assurance macOS sy
 ## Three Core Pillars
 
 1. **Embedded Mole Engine (`tw93/mole`) & Self-Contained Maintenance:**
-   - Bundles the complete **Mole** suite (`Contents/Resources/mole/mole`, shell plugins, libraries) along with native universal Mach-O helpers (`analyze-go` and `status-go`).
+   - Bundles the complete **Mole** suite (`Contents/Resources/mole/mole`, shell plugins, libraries) along with native `arm64` Mach-O helpers (`analyze-go` and `status-go`).
    - Updatable directly from GitHub (`tw93/Mole`) via **Settings › Mole Engine & Updates**, the menu bar extra, or the standalone `Mole-Guncelle.command` script.
 2. **Library Leftovers Audit (5-Group `A`–`E` Methodology):**
    - **Dated-Trash-Only Rule (Never Permanent Delete):** No user files are ever removed permanently (`rm -rf` and `FileManager.removeItem` on user items are strictly prohibited). Items are safely relocated to timestamped folders under `~/.Trash/Curatare-YYYY-MM-DD-HHmmss/` preserving relative directory structure, backed by a `manifest.json` for one-click restoration.
@@ -47,9 +47,9 @@ Curatare (Romanian *Curățare* = Cleaning) is a native, high-assurance macOS sy
 
 ## Installation
 
-**Requires:** macOS 26 (Tahoe) or later. Universal binary for Apple Silicon (`arm64`) and Intel (`x86_64`).
+**Requires:** macOS 26 (Tahoe) or later on Apple Silicon (`arm64`).
 
-1. Download the latest `Curatare-<version>.dmg` from the [Releases](https://github.com/berkbb/curatare-mac-universal/releases) page.
+1. Download the latest `Curatare-<version>.dmg` from the [Releases](https://github.com/berkbb/curatare/releases) page.
 2. (Optional) Verify the SHA-256 checksum:
    ```bash
    shasum -a 256 -c SHA256SUMS.txt
@@ -70,7 +70,7 @@ Curatare (Romanian *Curățare* = Cleaning) is a native, high-assurance macOS sy
 
 Double-click in Finder:
 
-- **`Paketle.command`**: Runs tests, compiles the universal `build/Curatare.app`, and packages `dist/Curatare-<version>.dmg` along with `SHA256SUMS.txt`.
+- **`Paketle.command`**: Runs tests, compiles `build/Curatare.app` (`arm64`), and packages `dist/Curatare-<version>.dmg` along with `SHA256SUMS.txt`.
 - **`Mole-Guncelle.command`**: Updates `Vendor/mole` and `build/Curatare.app` to the latest Mole release from GitHub.
 - **`Yayimla.command`**: Validates the repository state, shows a dry-run preview, asks for confirmation, and creates a tagged release on GitHub Releases.
 
@@ -83,7 +83,7 @@ Command-line workflows:
 # Run the test suite
 swift test
 
-# Build universal Curatare.app and verify bundle integrity
+# Build Curatare.app (arm64) and verify bundle integrity
 ./Scripts/build_app.sh
 ./Scripts/verify_bundle.sh build/Curatare.app
 

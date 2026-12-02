@@ -1,7 +1,7 @@
 # Curatare — Sistem Kabiliyetleri, Bakım Mimarisi ve Kapsam Denetim Raporu
 
 > **Uygulama:** Curatare (`com.babadogantech.curatare`)  
-> **Platform:** macOS 26 (Tahoe) ve üzeri — Universal Binary (`arm64` + `x86_64`)  
+> **Platform:** macOS 26 (Tahoe) ve üzeri — Apple Silicon (`arm64`)  
 > **Teknoloji Yığını:** Swift 6.2, SwiftUI (Liquid Glass), AppKit, Mole Engine (`tw93/mole`)  
 > **Temel İlke:** Sıfır Veri Kaybı, Tarihli Çöp Güvencesi (`DatedTrash`), Kesintisiz Geri Alınabilirlik  
 
@@ -26,7 +26,7 @@ Klasik macOS bakım izlencelerinde bulunan 8 ana operasyonel alanın Curatare i�
 | **3. Yardımcı İzlenceler (Utilities)** | **%100** | **Gizli Sistem Araçları & Sağlama Toplamı:** 7 gizli Apple izlencesi başlatıcı kartı, sürükle-bırak MD5 / SHA-1 / SHA-256 akış hesaplayıcı ve otomatik eşleşme doğrulayıcı, APFS birim sağlık kartı. |
 | **4. Dosyalar ve Önbellekler (Cleaning)** | **%100+** | **Kitaplık Kalıntıları, Tarayıcılar ve Geliştirici Ekosistemleri:** 5-Gruplu (A–E) derin yetim tespiti, `containermanagerd` kalıntıları, 12 programlama dili önbelleği, yerel AI modelleri (Ollama, LM Studio vb.), Xcode arşivleri. |
 | **5. Güvenlik ve Bütünlük (Security)** | **%100** | **macOS Güvenlik Durumu Göstergesi:** Canlı SIP (Sistem Bütünlüğü Koruması), FileVault disk şifreleme, Gatekeeper uygulama denetimi, XProtect ve XProtect Remediator sürüm takibi, Kilit Modu (Lockdown Mode). |
-| **6. Arama ve Disk Analizi (Search)** | **%100+** | **Disk Analizi Stüdyosu:** İlkel dosya aramaları yerine, evrensel Mach-O `analyze-go` motoruyla çalışan çok katmanlı, gerçek zamanlı disk ağacı analizi ve Finder entegrasyonu. |
+| **6. Arama ve Disk Analizi (Search)** | **%100+** | **Disk Analizi Stüdyosu:** İlkel dosya aramaları yerine, `arm64` Mach-O `analyze-go` motoruyla çalışan çok katmanlı, gerçek zamanlı disk ağacı analizi ve Finder entegrasyonu. |
 | **7. İnce Ayarlar (Parameters / Tweaks)** | **%100** | **macOS İnce Ayarları:** 20 adet sistem parametresi (Finder gizli dosyalar, başlıkta tam yol, Dock ayırıcı boşluk `spacer-tile`, USB'de `.DS_Store` engelleme, `Ctrl+Cmd` pencere taşıma, hızlı tuş yineleme, TextEdit boş belge açılışı, ekran görüntüsü konumu ve pencere gölgesi ayarları). |
 | **8. Sistem Merkezi (Info / System Center)** | **%100** | **Gelişmiş Sistem Merkezi (5 Sekme):** Donanım (P/E çekirdek dağılımı, GPU, ekran çözünürlüğü), Bellek (renkli Memory Pressure göstergesi, Swap durumu ve "Belleği Rahatlat / purge" butonu), Birimler (APFS Snapshot ve Data hacmi), Sistem & Kimlik (Build ID, Uptime) ve Profil Dışa Aktarıcı (`system_profiler` JSON/Metin). |
 
@@ -90,7 +90,7 @@ Curatare mimarisi gereği, modern Apple Silicon ve APFS güvenliğini tehdit ede
 
 Curatare, geleneksel bakım ve kaldırma araçlarının sunduğu taban yeteneklerin çok ötesine geçerek şu benzersiz özellikleri barındırır:
 
-1. **Gömülü Mole Motoru (`tw93/mole`):** Hızlı derin temizlik, proje artıkları temizliği, evrensel Go yardımcıları (`analyze-go`, `status-go`) ve tek tıkla GitHub üzerinden güncellenebilen bağımsız motor.
+1. **Gömülü Mole Motoru (`tw93/mole`):** Hızlı derin temizlik, proje artıkları temizliği, `arm64` Go yardımcıları (`analyze-go`, `status-go`) ve tek tıkla GitHub üzerinden güncellenebilen bağımsız motor.
 2. **Kapsamlı Geliştirici ve AI Ekosistemleri Temizliği:** 12 programlama dili ekosistemi (pip, cargo, npm, gradle, maven, swiftpm, pub, ccache, go-build vb.), Homebrew indirme önbelleği ve yerel yapay zeka modelleri (Ollama, LM Studio, Hugging Face).
 3. **5-Grup Kütüphane Yetim Mimarisi (`library_clean.md`):** Yalnızca yüzeysel önbellekleri değil; derleme ve test artıklarını (Grup A), ölü kapsayıcı meta verilerini (Grup B), bare ikili çalıştırma izlerini (Grup C), yetim uygulama verilerini (Grup D) ve yetim sistem servislerini (Grup E) tespit eder.
 4. **Kesintisiz Geri Alınabilirlik:** Yapılan her temizlik işlemi `~/.Trash` içinde zaman damgalı bir klasörde `manifest.json` dosyasıyla saklanır. Kullanıcı "Tarihli Çöp Turları" ekranından tek tıkla herhangi bir temizliği orijinal konumuna geri yükleyebilir.

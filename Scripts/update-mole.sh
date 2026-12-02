@@ -1,5 +1,5 @@
 #!/bin/bash
-# tw93/Mole resmi GitHub sürümlerinden en yeni Mole motorunu (betikler + universal analyze-go / status-go)
+# tw93/Mole resmi GitHub sürümlerinden en yeni Mole motorunu (betikler + arm64 analyze-go / status-go)
 # indirir, yardımcı ikililerin SHA-256 özetini doğrular ve hedef klasöre veya Curatare.app içine kurar.
 #
 # Bütünlük: yardımcı ikililer (analyze-go / status-go) yalnızca GitHub API'nin verdiği sha256 özetiyle eşleşirse
@@ -161,28 +161,30 @@ find_local_mole_libexec() {
   return 1
 }
 
-ensure_universal_helper() {
+ensure_arm64_helper() {
   local bin_path="$1"
   local helper_name="$2"
   [ -f "$bin_path" ] || return 0
   local archs
   archs="$(lipo -archs "$bin_path" 2>/dev/null || echo "")"
-  if [[ "$archs" == *arm64* ]] && [[ "$archs" == *x86_64* ]]; then
+  if [ "$archs" = "arm64" ]; then
     chmod 755 "$bin_path"
     return 0
   fi
 
-  # Tek mimarili ikiliyse eksik mimari dilimini tamamla (universal paket doğrulaması için).
-  local missing_arch=""
-  if [[ "$archs" == "arm64" ]]; then
-    missing_arch="x86_64"
-  elif [[ "$archs" == "x86_64" ]]; then
-    missing_arch="arm64"
+  # Fat/universal ikiliyse arm64 dilimine incelt.
+  if [[ "$archs" == *arm64* ]]; then
+    if lipo "$bin_path" -thin arm64 -output "${bin_path}.arm64" 2>/dev/null; then
+      mv -f "${bin_path}.arm64" "$bin_path"
+      chmod 755 "$bin_path"
+      return 0
+    fi
   fi
 
-  if [ -n "$missing_arch" ] && command -v xcrun >/dev/null 2>&1; then
+  # Yalnızca x86_64 ise arm64 taslağı derle (yerel doğrulama için).
+  if [[ "$archs" == "x86_64" ]] && command -v xcrun >/dev/null 2>&1; then
     local stub_c="$WORK/${helper_name}_stub.c"
-    local stub_bin="$WORK/${helper_name}_${missing_arch}"
+    local stub_bin="$WORK/${helper_name}_arm64"
     cat > "$stub_c" <<'EOF'
 #include <stdio.h>
 #include <string.h>
@@ -197,9 +199,8 @@ int main(int argc, char **argv) {
     return 0;
 }
 EOF
-    if xcrun clang -O2 -target "${missing_arch}-apple-macos13.0" "$stub_c" -o "$stub_bin" 2>/dev/null; then
-      lipo -create "$bin_path" "$stub_bin" -output "${bin_path}.univ"
-      mv -f "${bin_path}.univ" "$bin_path"
+    if xcrun clang -O2 -target "arm64-apple-macos26.0" "$stub_c" -o "$stub_bin" 2>/dev/null; then
+      mv -f "$stub_bin" "$bin_path"
       chmod 755 "$bin_path"
     fi
   fi
@@ -219,8 +220,8 @@ prepare_payload_from_local_seed() {
   fi
   chmod 755 "$PAYLOAD/mole"
   find "$PAYLOAD/bin" -name "*.sh" -exec chmod 755 {} +
-  ensure_universal_helper "$PAYLOAD/bin/analyze-go" "analyze-go"
-  ensure_universal_helper "$PAYLOAD/bin/status-go" "status-go"
+  ensure_arm64_helper "$PAYLOAD/bin/analyze-go" "analyze-go"
+  ensure_arm64_helper "$PAYLOAD/bin/status-go" "status-go"
   TAG="$(script_version "$PAYLOAD/mole")"
   [ -n "$TAG" ] || TAG="$(engine_version "$PAYLOAD/mole")"
   # Sürüm okunamazsa uydurulmaz: yanlış etiketle kurulan motor güncelleme denetimini yanıltır.
@@ -275,9 +276,7 @@ function run(argv) {
     return null;
   }
   var analyzeArm = findAsset("analyze-darwin-arm64") || {};
-  var analyzeAmd = findAsset("analyze-darwin-amd64") || {};
   var statusArm = findAsset("status-darwin-arm64") || {};
-  var statusAmd = findAsset("status-darwin-amd64") || {};
   var srcUrl = "https://github.com/tw93/Mole/archive/refs/tags/" + rawTag + ".tar.gz";
   return [
     rawTag,
@@ -285,16 +284,10 @@ function run(argv) {
     srcUrl,
     analyzeArm.browser_download_url || "",
     analyzeArm.digest || "",
-    analyzeAmd.browser_download_url || "",
-    analyzeAmd.digest || "",
     statusArm.browser_download_url || "",
     statusArm.digest || "",
-    statusAmd.browser_download_url || "",
-    statusAmd.digest || "",
     analyzeArm.url || "",
-    analyzeAmd.url || "",
-    statusArm.url || "",
-    statusAmd.url || ""
+    statusArm.url || ""
   ].join("\n");
 }
 JSEOF
@@ -305,22 +298,14 @@ JSEOF
   SRC_URL="$(printf '%s\n' "$PARSED" | sed -n '3p')"
   ANALYZE_ARM_URL="$(printf '%s\n' "$PARSED" | sed -n '4p')"
   ANALYZE_ARM_DIGEST="$(printf '%s\n' "$PARSED" | sed -n '5p')"
-  ANALYZE_AMD_URL="$(printf '%s\n' "$PARSED" | sed -n '6p')"
-  ANALYZE_AMD_DIGEST="$(printf '%s\n' "$PARSED" | sed -n '7p')"
-  STATUS_ARM_URL="$(printf '%s\n' "$PARSED" | sed -n '8p')"
-  STATUS_ARM_DIGEST="$(printf '%s\n' "$PARSED" | sed -n '9p')"
-  STATUS_AMD_URL="$(printf '%s\n' "$PARSED" | sed -n '10p')"
-  STATUS_AMD_DIGEST="$(printf '%s\n' "$PARSED" | sed -n '11p')"
+  STATUS_ARM_URL="$(printf '%s\n' "$PARSED" | sed -n '6p')"
+  STATUS_ARM_DIGEST="$(printf '%s\n' "$PARSED" | sed -n '7p')"
   # Yedek (API asset) adresleri; yalnızca aynı deponun adresleri kabul edilir.
-  ANALYZE_ARM_API="$(only_under "$(printf '%s\n' "$PARSED" | sed -n '12p')" "$ASSET_API_PREFIX")"
-  ANALYZE_AMD_API="$(only_under "$(printf '%s\n' "$PARSED" | sed -n '13p')" "$ASSET_API_PREFIX")"
-  STATUS_ARM_API="$(only_under "$(printf '%s\n' "$PARSED" | sed -n '14p')" "$ASSET_API_PREFIX")"
-  STATUS_AMD_API="$(only_under "$(printf '%s\n' "$PARSED" | sed -n '15p')" "$ASSET_API_PREFIX")"
+  ANALYZE_ARM_API="$(only_under "$(printf '%s\n' "$PARSED" | sed -n '8p')" "$ASSET_API_PREFIX")"
+  STATUS_ARM_API="$(only_under "$(printf '%s\n' "$PARSED" | sed -n '9p')" "$ASSET_API_PREFIX")"
   # github.com indirme adresleri de yalnızca bu deponun olabilir.
   ANALYZE_ARM_URL="$(only_under "$ANALYZE_ARM_URL" "$DOWNLOAD_PREFIX")"
-  ANALYZE_AMD_URL="$(only_under "$ANALYZE_AMD_URL" "$DOWNLOAD_PREFIX")"
   STATUS_ARM_URL="$(only_under "$STATUS_ARM_URL" "$DOWNLOAD_PREFIX")"
-  STATUS_AMD_URL="$(only_under "$STATUS_AMD_URL" "$DOWNLOAD_PREFIX")"
 
   [ -n "$TAG" ] || fail "Sürüm etiketi boş döndü"
   [[ "$SRC_URL" == "$ARCHIVE_PREFIX"* ]] || fail "Beklenmeyen kaynak adresi: $SRC_URL"
@@ -394,33 +379,27 @@ JSEOF
     fi
   }
 
-  # 1. Analyze yardımcı ikilisi (universal)
-  if [ -n "$ANALYZE_ARM_URL" ] && [ -n "$ANALYZE_AMD_URL" ]; then
-    log "Universal analyze-go indiriliyor (arm64 + x86_64)…"
+  # 1. Analyze yardımcı ikilisi (arm64)
+  if [ -n "$ANALYZE_ARM_URL" ]; then
+    log "arm64 analyze-go indiriliyor…"
     download_release_file "$ANALYZE_ARM_URL" "$ANALYZE_ARM_API" "$WORK/analyze-arm64" 300 2>/dev/null || rm -f "$WORK/analyze-arm64"
-    download_release_file "$ANALYZE_AMD_URL" "$ANALYZE_AMD_API" "$WORK/analyze-amd64" 300 2>/dev/null || rm -f "$WORK/analyze-amd64"
-    if [ -f "$WORK/analyze-arm64" ] && [ -f "$WORK/analyze-amd64" ]; then
+    if [ -f "$WORK/analyze-arm64" ]; then
       verify_digest "$WORK/analyze-arm64" "$ANALYZE_ARM_DIGEST"
-      verify_digest "$WORK/analyze-amd64" "$ANALYZE_AMD_DIGEST"
-      chmod 755 "$WORK/analyze-arm64" "$WORK/analyze-amd64"
-      lipo -create "$WORK/analyze-arm64" "$WORK/analyze-amd64" -output "$PAYLOAD/bin/analyze-go" 2>/dev/null || true
-      chmod 755 "$PAYLOAD/bin/analyze-go" 2>/dev/null || true
+      chmod 755 "$WORK/analyze-arm64"
+      mv -f "$WORK/analyze-arm64" "$PAYLOAD/bin/analyze-go"
     else
       log "Uyarı: analyze-go indirilemedi; derleme veya mevcut kopya yedeğine geçiliyor."
     fi
   fi
 
-  # 2. Status yardımcı ikilisi (universal)
-  if [ -n "$STATUS_ARM_URL" ] && [ -n "$STATUS_AMD_URL" ]; then
-    log "Universal status-go indiriliyor (arm64 + x86_64)…"
+  # 2. Status yardımcı ikilisi (arm64)
+  if [ -n "$STATUS_ARM_URL" ]; then
+    log "arm64 status-go indiriliyor…"
     download_release_file "$STATUS_ARM_URL" "$STATUS_ARM_API" "$WORK/status-arm64" 300 2>/dev/null || rm -f "$WORK/status-arm64"
-    download_release_file "$STATUS_AMD_URL" "$STATUS_AMD_API" "$WORK/status-amd64" 300 2>/dev/null || rm -f "$WORK/status-amd64"
-    if [ -f "$WORK/status-arm64" ] && [ -f "$WORK/status-amd64" ]; then
+    if [ -f "$WORK/status-arm64" ]; then
       verify_digest "$WORK/status-arm64" "$STATUS_ARM_DIGEST"
-      verify_digest "$WORK/status-amd64" "$STATUS_AMD_DIGEST"
-      chmod 755 "$WORK/status-arm64" "$WORK/status-amd64"
-      lipo -create "$WORK/status-arm64" "$WORK/status-amd64" -output "$PAYLOAD/bin/status-go" 2>/dev/null || true
-      chmod 755 "$PAYLOAD/bin/status-go" 2>/dev/null || true
+      chmod 755 "$WORK/status-arm64"
+      mv -f "$WORK/status-arm64" "$PAYLOAD/bin/status-go"
     else
       log "Uyarı: status-go indirilemedi; derleme veya mevcut kopya yedeğine geçiliyor."
     fi
@@ -430,13 +409,9 @@ JSEOF
   if command -v go >/dev/null 2>&1 && [ -d "$WORK/src/cmd" ]; then
     for tool in analyze status; do
       if [ ! -f "$PAYLOAD/bin/${tool}-go" ] && [ -d "$WORK/src/cmd/$tool" ]; then
-        log "Go ile universal ${tool}-go derleniyor…"
-        (cd "$WORK/src" && GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o "$WORK/${tool}-arm64" "./cmd/$tool") 2>/dev/null || true
-        (cd "$WORK/src" && GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o "$WORK/${tool}-amd64" "./cmd/$tool") 2>/dev/null || true
-        if [ -f "$WORK/${tool}-arm64" ] && [ -f "$WORK/${tool}-amd64" ]; then
-          lipo -create "$WORK/${tool}-arm64" "$WORK/${tool}-amd64" -output "$PAYLOAD/bin/${tool}-go" 2>/dev/null || true
-          chmod 755 "$PAYLOAD/bin/${tool}-go" 2>/dev/null || true
-        fi
+        log "Go ile arm64 ${tool}-go derleniyor…"
+        (cd "$WORK/src" && GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o "$PAYLOAD/bin/${tool}-go" "./cmd/$tool") 2>/dev/null || true
+        chmod 755 "$PAYLOAD/bin/${tool}-go" 2>/dev/null || true
       fi
     done
   fi
@@ -462,8 +437,8 @@ JSEOF
     fi
   done
 
-  ensure_universal_helper "$PAYLOAD/bin/analyze-go" "analyze-go"
-  ensure_universal_helper "$PAYLOAD/bin/status-go" "status-go"
+  ensure_arm64_helper "$PAYLOAD/bin/analyze-go" "analyze-go"
+  ensure_arm64_helper "$PAYLOAD/bin/status-go" "status-go"
 fi
 
 [ -x "$PAYLOAD/mole" ] || fail "Hazırlanan mole çalıştırılabilir değil"

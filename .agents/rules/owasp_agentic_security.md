@@ -11,4 +11,4 @@
 
 1. **ASI02 & ASI05 — Zero Shell Injection:** `CommandRunner` executes binaries directly with explicit `[String]` argument arrays; `LibraryScanner.generateSudoOneLiner` shell-escapes every single path with single-quote escaping (`'\''`).
 2. **ASI03 — Least Privilege & Explicit Elevation:** `Curatare` runs as a standard user process with `SandboxProfile` (`sandbox-exec`) available for helper binaries and never silently escalates privileges.
-3. **ASI04 — Supply Chain Verification:** `Scripts/update-mole.sh` fetches `tw93/mole` release assets over HTTPS from official GitHub releases and verifies universal Mach-O architectures (`lipo -archs`) and code signatures (`codesign --verify --deep --strict`).
+3. **ASI04 — Supply Chain Verification:** `Scripts/update-mole.sh` fetches `tw93/mole` release assets over HTTPS from official GitHub releases and verifies `arm64` Mach-O architectures (`lipo -archs`) and code signatures (`codesign --verify --deep --strict`).

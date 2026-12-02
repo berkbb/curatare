@@ -720,9 +720,9 @@ struct CuratareAppTests {
             startBackgroundWatchers: false
         )
 
-        // 1. Configured repository defaults to berkbb/curatare-mac-universal
+        // 1. Configured repository defaults to berkbb/curatare
         let repo = try #require(AppUpdater.configuredRepository())
-        #expect(repo == "berkbb/curatare-mac-universal")
+        #expect(repo == "berkbb/curatare")
 
         // 2. Mock 404 response / noReleases handling
         let config = URLSessionConfiguration.ephemeral

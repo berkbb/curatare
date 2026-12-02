@@ -16,7 +16,7 @@ public enum AppInfo {
 }
 
 public enum AppLinks {
-    public static let repository = URL(string: "https://github.com/berkbb/curatare-mac-universal")!
+    public static let repository = URL(string: "https://github.com/berkbb/curatare")!
     public static let engineWebsite = URL(string: "https://mole.fit")!
     public static let engineManual = URL(string: "https://github.com/tw93/mole")!
     public static let companyWebsite = URL(string: "https://babadogan.net")!
@@ -88,7 +88,7 @@ public enum LicenseDocument: String, CaseIterable, Identifiable, Sendable {
             return Self.loadBundledOrFallback(
                 fileName: "LICENSE",
                 fallback: """
-                Curatare — Universal macOS 26 System Cleaner, Library Auditor & App Uninstaller
+                Curatare — Apple Silicon (arm64) macOS 26 System Cleaner, Library Auditor & App Uninstaller
                 Copyright (C) 2026 Babadogan Tech and Edu
 
                 This program is free software: you can redistribute it and/or modify
@@ -136,7 +136,7 @@ public enum LicenseDocument: String, CaseIterable, Identifiable, Sendable {
                 1. Mole Engine (`tw93/mole`)
                    - Source: https://github.com/tw93/mole (https://mole.fit)
                    - License: GNU General Public License v3.0 (GPL-3.0)
-                   - Components: `mole`, `bin/*.sh`, `lib/**`, universal Mach-O `analyze-go` & `status-go` (`arm64` + `x86_64`)
+                   - Components: `mole`, `bin/*.sh`, `lib/**`, `arm64` Mach-O `analyze-go` & `status-go`
                    - Updater: `Scripts/update-mole.sh` / Settings → Advanced → Update Mole from GitHub
 
                 2. Library Orphan & Ecosystem Audit (Library Clean Methodology)
