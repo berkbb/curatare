@@ -1,8 +1,12 @@
 # Curatare
 
+![Swift](https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white) ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white) ![Apple Silicon](https://img.shields.io/badge/arch-arm64-blue) [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
+
 Curatare (Romanian *Curățare* = Cleaning) is a native, high-assurance macOS system cleaner, library orphan auditor, application and plugin uninstaller, developer & AI cache cleaner, interactive disk usage analyzer, and system maintenance studio. Designed for macOS 26 (Tahoe) and later, it is written in **Swift 6.2** with **SwiftUI (Liquid Glass)** for Apple Silicon (`arm64`).
 
-![Curatare home screen in English](docs/screenshots/home-en.png)
+<p align="center">
+  <img src="docs/screenshots/home-en.png" width="850" alt="Curatare home screen in English">
+</p>
 
 ---
 
