@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:curatare}",
+            "name": "Debug Curatare",
+            "target": "Curatare",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Curatare"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:curatare}",
+            "name": "Release Curatare",
+            "target": "Curatare",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Curatare"
+        }
+    ]
+}
