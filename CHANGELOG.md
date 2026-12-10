@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-10
+
+### Changed
+
+- **Bundled Mole engine 1.76.0:** the embedded scripts and the `analyze-go` / `status-go` helpers were updated from 1.75.0 with `Scripts/update-mole.sh`.
+- **Mole updates: check first, then offer:** the app menu's **Update Mole Engine** installed straight away without checking and gave no feedback. It is now **Check for Mole Updates…** (`Mole Güncellemelerini Denetle…`, `Caută actualizări Mole…`): a newer release opens an alert with the new and the installed version, **Install** and **Cancel**; an up-to-date engine or a failed check opens a single-**OK** alert. A check that is already running is not started again. The same alert follows the check button in the main window, as in Arhivar, Copiator and Descarcator.
+- **Mole install feedback:** a successful install shows the "Updated Mole to …" notice; a failed install opens an alert with the reason (it was visible only in Settings before).
+- **Update band "Later" per version:** **Later** hides only that version for the current session; a newer version or the next launch shows it again. The Curatare row gets its own **Later** button and leaves once the downloaded update is verified.
+- **Settings check buttons are silent:** the **Check for Updates** buttons in **Settings › Advanced** show their result only in the status row next to them, without an extra alert.
+- **Informational update alerts have one button:** up to date, no releases, not configured, check failed and verification failed show only **OK** (they showed **OK** and **Cancel**); the verification failure alert is titled **Update Failed**.
+- **Wording:** the first-launch consent's deny button reads **Don't Check** (`Denetleme`, `Nu verifica`) because the answer is not asked again, and **Check for Curatare Updates…** ends with an ellipsis in all three languages.
+
 ## [1.3.0] - 2026-12-02
 
 ### Changed
