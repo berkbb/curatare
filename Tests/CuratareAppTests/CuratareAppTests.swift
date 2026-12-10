@@ -736,12 +736,9 @@ struct CuratareAppTests {
         #expect(!expectedMsg.contains("%@"))
 
         // Simulate interactive check behavior
-        model.updateAlertMessage = expectedMsg
         model.alertItem = AlertItem(
             title: model.L(.menuCheckAppUpdates),
-            message: expectedMsg,
-            actionTitle: model.L(.buttonOK),
-            action: {}
+            message: expectedMsg
         )
         #expect(model.alertItem?.title == model.L(.menuCheckAppUpdates))
         #expect(model.alertItem?.message == expectedMsg)

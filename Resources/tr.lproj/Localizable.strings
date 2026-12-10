@@ -45,8 +45,8 @@
 
 "menuAbout" = "Curatare Hakkında";
 "menuScanNow" = "Kitaplık Taramasını Başlat";
-"menuUpdateMole" = "Mole Motorunu Güncelle";
-"menuCheckAppUpdates" = "Curatare Güncellemelerini Denetle";
+"menuCheckMoleUpdates" = "Mole Güncellemelerini Denetle…";
+"menuCheckAppUpdates" = "Curatare Güncellemelerini Denetle…";
 "menuShowLog" = "Günlük Penceresini Göster";
 "menuWebsite" = "Curatare GitHub Deposu";
 "menuEngineManual" = "Mole Belgeleri";
@@ -906,6 +906,7 @@
 "updateUpToDate" = "Mole güncel (%@).";
 "updateInstalled" = "Mole %@ sürümüne güncellendi";
 "updateFailed" = "Güncelleme başarısız: %@";
+"updateFailedTitle" = "Güncelleme Başarısız";
 "updateBannerTitle" = "Yeni Mole Motoru Sürümü Mevcut (%@)";
 "updateBannerMessage" = "Kullandığınız sürüm: %@. Tek tıkla GitHub'dan güncelleyebilirsiniz.";
 "updateNow" = "Şimdi Güncelle";
@@ -913,7 +914,7 @@
 "consentTitle" = "Otomatik Güncelleme Denetimi";
 "consentMessage" = "Curatare açılışta Mole ve uygulama güncellemelerini denetlesin mi? Yeni sürüm çıktığında ana ekranda duyurulur ve Ayarlar'dan dilediğiniz zaman değiştirebilirsiniz.";
 "consentAllow" = "İzin Ver";
-"consentDeny" = "Daha Sonra";
+"consentDeny" = "Denetleme";
 "appUpdateSection" = "Curatare güncellemeleri";
 "appVersionLabel" = "Uygulama Sürümü";
 "appUpdateAvailable" = "Yeni Curatare sürümü mevcut: %@";
@@ -932,7 +933,7 @@
 "appUpdateAlertFailed" = "GitHub güncelleme denetimi başarısız: %@";
 "appUpdateAlertUnconfigured" = "GitHub deposu yapılandırılmamış.";
 "moleUpdateAlertUpToDate" = "Mole CLI motoru güncel (sürüm %@).";
-"moleUpdateAlertAvailable" = "Yeni bir Mole sürümü mevcut: %@.";
+"moleUpdateAlertAvailable" = "Yeni bir Mole sürümü mevcut: %1$@ (kurulu sürüm: %2$@).";
 "moleUpdateAlertFailed" = "Mole güncelleme denetimi başarısız: %@";
 "updateAppTitle" = "macOS için Curatare";
 "updateMoleTitle" = "Mole CLI & Go Yardımcıları";

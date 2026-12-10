@@ -33,16 +33,6 @@ public struct SettingsView: View {
         }
         .frame(width: 640)
         .frame(minHeight: 580, idealHeight: 640)
-        .alert(model.L(.updateSection), isPresented: Binding(
-            get: { model.updateAlertMessage != nil },
-            set: { if !$0 { model.updateAlertMessage = nil } }
-        )) {
-            Button(model.L(.buttonOK)) {
-                model.updateAlertMessage = nil
-            }
-        } message: {
-            Text(model.updateAlertMessage ?? "")
-        }
     }
 }
 
@@ -551,7 +541,7 @@ private struct AdvancedSettingsView: View {
                 updateStatus
                 HStack {
                     Button(model.L(.updateCheck)) {
-                        Task { await model.checkMoleUpdate(interactive: true) }
+                        Task { await model.checkMoleUpdate(interactive: false) }
                     }
                     .disabled(model.engineUpdateState == .checking || isInstalling)
 
@@ -575,7 +565,7 @@ private struct AdvancedSettingsView: View {
                 appUpdateStatus
                 HStack {
                     Button(model.L(.updateCheck)) {
-                        Task { await model.checkAppUpdate(interactive: true) }
+                        Task { await model.checkAppUpdate(interactive: false) }
                     }
                     .disabled(model.appUpdateUIState == .checking)
 

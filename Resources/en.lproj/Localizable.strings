@@ -45,8 +45,8 @@
 
 "menuAbout" = "About Curatare";
 "menuScanNow" = "Run Library Scan";
-"menuUpdateMole" = "Update Mole Engine";
-"menuCheckAppUpdates" = "Check for Curatare Updates";
+"menuCheckMoleUpdates" = "Check for Mole Updates…";
+"menuCheckAppUpdates" = "Check for Curatare Updates…";
 "menuShowLog" = "Show Log Window";
 "menuWebsite" = "Curatare GitHub Repository";
 "menuEngineManual" = "Mole Documentation";
@@ -906,6 +906,7 @@
 "updateUpToDate" = "Mole is up to date (%@).";
 "updateInstalled" = "Updated Mole to %@";
 "updateFailed" = "Update failed: %@";
+"updateFailedTitle" = "Update Failed";
 "updateBannerTitle" = "New Mole Engine Version Available (%@)";
 "updateBannerMessage" = "Installed version: %@. You can update directly from GitHub with one click.";
 "updateNow" = "Update Now";
@@ -913,7 +914,7 @@
 "consentTitle" = "Automatic Update Check";
 "consentMessage" = "Should Curatare check for Mole and app updates at launch? New versions will be announced on the home screen, and you can change this anytime in Settings.";
 "consentAllow" = "Allow";
-"consentDeny" = "Later";
+"consentDeny" = "Don't Check";
 "appUpdateSection" = "Curatare updates";
 "appVersionLabel" = "Application Version";
 "appUpdateAvailable" = "New Curatare version available: %@";
@@ -932,7 +933,7 @@
 "appUpdateAlertFailed" = "GitHub update check failed: %@";
 "appUpdateAlertUnconfigured" = "GitHub repository is not configured.";
 "moleUpdateAlertUpToDate" = "Mole CLI engine is up to date (version %@).";
-"moleUpdateAlertAvailable" = "A new Mole release is available: %@.";
+"moleUpdateAlertAvailable" = "A new Mole release is available: %1$@ (installed version: %2$@).";
 "moleUpdateAlertFailed" = "Mole update check failed: %@";
 "updateAppTitle" = "Curatare for macOS";
 "updateMoleTitle" = "Mole CLI & Go Helpers";

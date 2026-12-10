@@ -101,7 +101,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case navDiskAnalyzer, navSystemStatus, navTrashHistory
 
     // Menü çubuğu ve komutlar
-    case menuAbout, menuScanNow, menuUpdateMole, menuCheckAppUpdates, menuShowLog, menuWebsite, menuEngineManual
+    case menuAbout, menuScanNow, menuCheckMoleUpdates, menuCheckAppUpdates, menuShowLog, menuWebsite, menuEngineManual
     case menuOpenCuratare, menuQuit
 
     // 1. Kitaplık Kalıntıları (Library Leftovers)
@@ -366,7 +366,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case settingsEngineVersion, settingsEngineSource, settingsEnginePath, settingsEngineCustomPath
     case settingsEngineUseCustom, settingsEngineCheck, settingsEngineNotFound
     case updateSection, updateSource, updateCheck, updateInstall, updateChecking, updateInstalling
-    case updateAvailable, updateUpToDate, updateInstalled, updateFailed
+    case updateAvailable, updateUpToDate, updateInstalled, updateFailed, updateFailedTitle
     case updateBannerTitle, updateBannerMessage, updateNow, updateLater
     case consentTitle, consentMessage, consentAllow, consentDeny
     case appUpdateSection, appVersionLabel, appUpdateAvailable, appUpdateUpToDate, appUpdateDownload, appUpdateNoReleases, updateAutoCheck

@@ -33,9 +33,9 @@ public final class AppModel {
 
     public var updateDownloadState: UpdateDownloadState = .idle
 
-    public var updateAlertMessage: String?
-
-    public var updateBannerDismissed: Bool = false
+    /// Pencerenin üstündeki güncelleme şeridinde "Sonra" denen sürümler (`"app <sürüm>"`, `"engine <sürüm>"`).
+    /// Yalnızca bellekte tutulur: daha yeni bir sürüm ya da sonraki açılış şeridi yeniden gösterir.
+    public var dismissedUpdateBanners: Set<String> = []
 
     // 1. Library Denetimi (A–E)
     public var auditReport: LibraryAuditReport?

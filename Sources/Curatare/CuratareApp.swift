@@ -81,8 +81,8 @@ struct AppCommands: Commands {
                 openWindow(id: WindowID.about)
             }
             Divider()
-            Button(model.L(.menuUpdateMole)) {
-                Task { await model.installMoleUpdate(force: false) }
+            Button(model.L(.menuCheckMoleUpdates)) {
+                Task { await model.checkMoleUpdate(interactive: true) }
             }
             Button(model.L(.menuCheckAppUpdates)) {
                 Task { await model.checkAppUpdate(interactive: true) }

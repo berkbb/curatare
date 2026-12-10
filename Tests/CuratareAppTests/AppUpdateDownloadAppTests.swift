@@ -28,6 +28,8 @@ import Testing
     }
     #expect(detail == AppUpdater.VerifiedDownloadError.signatureInvalid.localizedDescription)
     #expect(model.alertItem?.message.contains(detail) == true)
+    #expect(model.alertItem?.title == model.L(.updateFailedTitle))
+    #expect(model.alertItem?.action == nil)
 
     // Sürüm bilinmiyorsa hiçbir şey indirilmez.
     model.updateDownloadState = .idle

@@ -704,7 +704,7 @@ private struct UpdateBanner: View {
 
     @ViewBuilder
     private var appBanner: some View {
-        if case .available(let release) = model.appUpdateUIState {
+        if let release = model.appUpdateBannerRelease {
             HStack(spacing: 14) {
                 Image(systemName: "sparkles")
                     .font(.title2)
@@ -727,6 +727,13 @@ private struct UpdateBanner: View {
                         .buttonStyle(.glassProminent)
                         .fixedSize()
                 }
+
+                Button(model.L(.updateLater)) {
+                    model.dismissAppUpdateBanner(release)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .fixedSize()
             }
             .padding(14)
             .frame(maxWidth: 560)
@@ -737,8 +744,8 @@ private struct UpdateBanner: View {
     @ViewBuilder
     private var engineBanner: some View {
         switch model.engineUpdateState {
-        case .available(let latest):
-            if !model.updateBannerDismissed {
+        case .available:
+            if let latest = model.engineUpdateBannerVersion {
                 HStack(spacing: 14) {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.title2)
@@ -761,7 +768,7 @@ private struct UpdateBanner: View {
                     .fixedSize()
 
                     Button(model.L(.updateLater)) {
-                        model.updateBannerDismissed = true
+                        model.dismissEngineUpdateBanner(latest)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)

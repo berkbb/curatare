@@ -18,22 +18,38 @@ extension AppModel {
         }
     }
 
-    public func checkMoleUpdate(interactive: Bool = false) async {
+    /// Mole sürümünü denetler. `interactive` iken (menü ve ana penceredeki düğme) sonuç bir uyarıyla bildirilir: yeni
+    /// sürümde kurma düğmesi ve Vazgeç, güncelse ya da denetim başarısızsa yalnızca Tamam. Sessiz denetim yalnızca durumu
+    /// günceller. `check` testlerde ağa çıkmadan sonucu verir.
+    public func checkMoleUpdate(
+        interactive: Bool = false,
+        using check: (String?) async throws -> EngineUpdateResult = { try await EngineUpdater.check(currentVersion: $0) }
+    ) async {
+        guard engineUpdateState != .checking else { return }
         engineUpdateState = .checking
         do {
-            let res = try await EngineUpdater.check(currentVersion: engineInfo?.version)
+            let res = try await check(engineInfo?.version)
             switch res {
             case .upToDate(let version):
                 engineUpdateState = .upToDate(version)
                 if interactive {
-                    updateAlertMessage = LF(.moleUpdateAlertUpToDate, version)
-                    showToast(LF(.moleUpdateAlertUpToDate, version))
+                    alertItem = AlertItem(title: L(.menuCheckMoleUpdates), message: LF(.moleUpdateAlertUpToDate, version))
                 }
-            case .updateAvailable(_, let latest, _):
+            case .updateAvailable(let current, let latest, _):
                 engineUpdateState = .available(latest: latest)
                 if interactive {
-                    updateAlertMessage = LF(.moleUpdateAlertAvailable, latest)
-                    showToast(LF(.moleUpdateAlertAvailable, latest))
+                    alertItem = AlertItem(
+                        title: L(.menuCheckMoleUpdates),
+                        message: LF(.moleUpdateAlertAvailable, latest, current ?? engineVersionText),
+                        actionTitle: L(.updateInstall),
+                        action: { [weak self] in
+                            Task { @MainActor in
+                                await self?.installMoleUpdate(force: true)
+                            }
+                        },
+                        cancelTitle: L(.buttonCancel),
+                        cancelAction: {}
+                    )
                 }
             case .installed(let version, _):
                 engineUpdateState = .installed(version)
@@ -42,8 +58,7 @@ extension AppModel {
             if let version = engineInfo?.version, !version.isEmpty {
                 engineUpdateState = .upToDate(version)
                 if interactive {
-                    updateAlertMessage = LF(.moleUpdateAlertUpToDate, version)
-                    showToast(LF(.moleUpdateAlertUpToDate, version))
+                    alertItem = AlertItem(title: L(.menuCheckMoleUpdates), message: LF(.moleUpdateAlertUpToDate, version))
                 }
                 log.info(.update, "Mole update check fallback, using current version", detail: version)
             } else {
@@ -55,22 +70,27 @@ extension AppModel {
                 } ?? error.localizedDescription
                 engineUpdateState = .failed(msg)
                 if interactive {
-                    updateAlertMessage = LF(.moleUpdateAlertFailed, msg)
-                    showToast(LF(.moleUpdateAlertFailed, msg))
+                    alertItem = AlertItem(title: L(.updateFailedTitle), message: LF(.moleUpdateAlertFailed, msg))
                 }
                 log.error(.update, "Mole update check failed", detail: msg)
             }
         }
     }
 
-    public func installMoleUpdate(force: Bool = false) async {
+    /// Mole'u GitHub'dan kurar. Başarıda bildirim (toast), hatada nedeniyle bir uyarı gösterilir.
+    /// `install` testlerde ağa ve kullanıcının Kitaplık klasörüne dokunmadan sonucu verir.
+    public func installMoleUpdate(
+        force: Bool = false,
+        using install: (Bool) async throws -> EngineUpdateResult = { try await EngineUpdater.install(force: $0) }
+    ) async {
         engineUpdateState = .installing
         do {
-            let res = try await EngineUpdater.install(force: force)
+            let res = try await install(force)
             await refreshEngine()
             switch res {
             case .installed(let version, _):
                 engineUpdateState = .installed(version)
+                showToast(LF(.updateInstalled, version))
                 log.info(.update, "Mole updated from GitHub", detail: version)
             case .upToDate(let version):
                 engineUpdateState = .upToDate(version)
@@ -85,6 +105,7 @@ extension AppModel {
                 }
             } ?? error.localizedDescription
             engineUpdateState = .failed(msg)
+            alertItem = AlertItem(title: L(.updateFailedTitle), message: msg)
             log.error(.update, "Mole update installation failed", detail: msg)
         }
     }
@@ -96,13 +117,10 @@ extension AppModel {
             appUpdateUIState = .unconfigured
             let msg = L(.appUpdateAlertUnconfigured)
             if interactive {
-                updateAlertMessage = msg
                 showToast(msg)
                 alertItem = AlertItem(
                     title: L(.menuCheckAppUpdates),
-                    message: msg,
-                    actionTitle: L(.buttonOK),
-                    action: {}
+                    message: msg
                 )
             }
             return
@@ -115,20 +133,16 @@ extension AppModel {
                 appUpdateUIState = .upToDate(v)
                 if interactive {
                     let msg = LF(.appUpdateAlertUpToDate, v)
-                    updateAlertMessage = msg
                     showToast(msg)
                     alertItem = AlertItem(
                         title: L(.menuCheckAppUpdates),
-                        message: msg,
-                        actionTitle: L(.buttonOK),
-                        action: {}
+                        message: msg
                     )
                 }
             case .updateAvailable(_, let release):
                 appUpdateUIState = .available(latest: release)
                 if interactive {
                     let msg = LF(.appUpdateAlertAvailable, release.version)
-                    updateAlertMessage = msg
                     showToast(msg)
                     alertItem = AlertItem(
                         title: L(.menuCheckAppUpdates),
@@ -151,13 +165,10 @@ extension AppModel {
                 appUpdateUIState = .noReleases(repo: r)
                 let msg = L(.appUpdateNoReleases)
                 if interactive {
-                    updateAlertMessage = msg
                     showToast(msg)
                     alertItem = AlertItem(
                         title: L(.menuCheckAppUpdates),
-                        message: msg,
-                        actionTitle: L(.buttonOK),
-                        action: {}
+                        message: msg
                     )
                 }
                 log.warning(.update, "Curatare update check: no public release found on GitHub yet", detail: r)
@@ -165,13 +176,10 @@ extension AppModel {
                 appUpdateUIState = .unconfigured
                 let msg = L(.appUpdateAlertUnconfigured)
                 if interactive {
-                    updateAlertMessage = msg
                     showToast(msg)
                     alertItem = AlertItem(
                         title: L(.menuCheckAppUpdates),
-                        message: msg,
-                        actionTitle: L(.buttonOK),
-                        action: {}
+                        message: msg
                     )
                 }
             }
@@ -180,13 +188,10 @@ extension AppModel {
             appUpdateUIState = .failed(msg)
             if interactive {
                 let alertMsg = LF(.appUpdateAlertFailed, msg)
-                updateAlertMessage = alertMsg
                 showToast(alertMsg)
                 alertItem = AlertItem(
                     title: L(.menuCheckAppUpdates),
-                    message: alertMsg,
-                    actionTitle: L(.buttonOK),
-                    action: {}
+                    message: alertMsg
                 )
             }
             log.warning(.update, "Curatare update check failed: \(AppLog.describe(error).kind)", detail: msg)
@@ -224,14 +229,40 @@ extension AppModel {
             let detail = error.localizedDescription
             updateDownloadState = .failed(detail)
             log.error(.update, "Update download or cryptographic verification failed", detail: detail)
-            alertItem = AlertItem(
-                title: L(.menuCheckAppUpdates),
-                message: LF(.appUpdateVerifyFailed, detail),
-                actionTitle: L(.buttonOK),
-                action: {}
-            )
+            alertItem = AlertItem(title: L(.updateFailedTitle), message: LF(.appUpdateVerifyFailed, detail))
         }
     }
+
+    // MARK: - Güncelleme Şeridi
+
+    /// Ana pencerenin üstündeki şeritte gösterilecek Curatare sürümü: "Sonra" denmemiş ve henüz indirilip doğrulanmamış.
+    public var appUpdateBannerRelease: AppRelease? {
+        guard case .available(let release) = appUpdateUIState,
+              !dismissedUpdateBanners.contains(appUpdateBannerKey(release)) else { return nil }
+        if case .verified = updateDownloadState { return nil }
+        return release
+    }
+
+    /// Ana pencerenin üstündeki şeritte gösterilecek yeni Mole sürümü ("Sonra" denmemişse).
+    public var engineUpdateBannerVersion: String? {
+        guard case .available(let latest) = engineUpdateState,
+              !dismissedUpdateBanners.contains(engineUpdateBannerKey(latest)) else { return nil }
+        return latest
+    }
+
+    /// "Sonra": bu Curatare sürümü bu oturumda yeniden gösterilmez; daha yeni bir sürüm şeridi yeniden açar.
+    public func dismissAppUpdateBanner(_ release: AppRelease) {
+        dismissedUpdateBanners.insert(appUpdateBannerKey(release))
+    }
+
+    /// "Sonra": bu Mole sürümü bu oturumda yeniden gösterilmez; daha yeni bir sürüm şeridi yeniden açar.
+    public func dismissEngineUpdateBanner(_ latest: String) {
+        dismissedUpdateBanners.insert(engineUpdateBannerKey(latest))
+    }
+
+    private func appUpdateBannerKey(_ release: AppRelease) -> String { "app \(release.version)" }
+
+    private func engineUpdateBannerKey(_ latest: String) -> String { "engine \(latest)" }
 
     public func openVerifiedUpdate(_ fileURL: URL) {
         NSWorkspace.shared.open(fileURL)

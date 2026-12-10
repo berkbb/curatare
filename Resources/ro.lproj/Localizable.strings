@@ -45,8 +45,8 @@
 
 "menuAbout" = "Despre Curatare";
 "menuScanNow" = "Pornește Scanarea Bibliotecii";
-"menuUpdateMole" = "Actualizează Motorul Mole";
-"menuCheckAppUpdates" = "Verifică Actualizările Curatare";
+"menuCheckMoleUpdates" = "Caută actualizări Mole…";
+"menuCheckAppUpdates" = "Caută actualizări Curatare…";
 "menuShowLog" = "Arată Fereastra Jurnal";
 "menuWebsite" = "Depozit GitHub Curatare";
 "menuEngineManual" = "Documentație Mole";
@@ -906,6 +906,7 @@
 "updateUpToDate" = "Mole este la zi (%@).";
 "updateInstalled" = "Mole a fost actualizat la %@";
 "updateFailed" = "Actualizare eșuată: %@";
+"updateFailedTitle" = "Actualizare eșuată";
 "updateBannerTitle" = "Versiune Nouă a Motorului Mole Disponibilă (%@)";
 "updateBannerMessage" = "Versiunea instalată: %@. Puteți actualiza direct de pe GitHub cu un singur clic.";
 "updateNow" = "Actualizează Acum";
@@ -913,7 +914,7 @@
 "consentTitle" = "Verificare automată a actualizărilor";
 "consentMessage" = "Doriți ca Curatare să verifice actualizările Mole și ale aplicației la pornire? Versiunile noi vor fi anunțate pe ecranul principal și puteți modifica oricând această opțiune din Configurări.";
 "consentAllow" = "Permite";
-"consentDeny" = "Mai târziu";
+"consentDeny" = "Nu verifica";
 "appUpdateSection" = "Actualizări Curatare";
 "appVersionLabel" = "Versiune Aplicație";
 "appUpdateAvailable" = "Versiune nouă Curatare disponibilă: %@";
@@ -932,7 +933,7 @@
 "appUpdateAlertFailed" = "Verificarea actualizării pe GitHub a eșuat: %@";
 "appUpdateAlertUnconfigured" = "Depozitul GitHub nu este configurat.";
 "moleUpdateAlertUpToDate" = "Motorul Mole CLI este la zi (versiunea %@).";
-"moleUpdateAlertAvailable" = "O nouă versiune Mole este disponibilă: %@.";
+"moleUpdateAlertAvailable" = "O nouă versiune Mole este disponibilă: %1$@ (versiunea instalată: %2$@).";
 "moleUpdateAlertFailed" = "Verificarea actualizării Mole a eșuat: %@";
 "updateAppTitle" = "Curatare pentru macOS";
 "updateMoleTitle" = "Utilitare Mole CLI & Go";
