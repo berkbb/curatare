@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Shortcuts actions (read-only):** **Scan Library Leftovers** (`Kitaplık Kalıntılarını Tara`, `Scanează Reziduurile din Bibliotecă`) runs the Library Leftovers scan with the same protection rules and keep-safe list, optionally for one group (`A`–`E`), and returns the reclaimable size in bytes with a per-group summary; it stops after 5 minutes with a clear message. **Get Storage Summary** (`Depolama Özetini Al`, `Obține Rezumatul Stocării`) returns the startup disk's available space in bytes with available, used and total space. Neither action moves, deletes or trashes anything; cleaning stays in the app with its own confirmations. `Scripts/build_app.sh` now generates `Contents/Resources/Metadata.appintents`.
+
 ## [1.3.1] - 2026-12-10
 
 ### Changed
