@@ -42,6 +42,7 @@ All agents operating in this repository must prioritize **data safety, reversibi
    - All unit and app tests must use `TestDefaults.make()` backed by a temporary plist and temporary directory fixtures so `swift test` leaves zero files in `~/Library/Preferences` or `~/.Trash`.
 7. **Language Rule for `.agents/`:**
    - Every file inside `.agents/` (`AGENTS.md`, `context/`, `rules/`, `skills/`) must be written exclusively in English.
+8. **Shortcuts Actions Only in a Team-Signed Build (owner's decision, 2026-12-21):** macOS 27 refuses the App Intents connection of an app whose signature has no Team ID (the action is listed in the Shortcuts app and never finishes). `Scripts/build_app.sh` therefore leaves `Metadata.appintents` out of an ad-hoc bundle and `Scripts/verify_bundle.sh` fails an ad-hoc bundle that carries it. Do not put the metadata back into ad-hoc builds, and never report a Shortcuts action as working from unit tests or metadata alone: only a run through the Shortcuts app on a Team-signed build shows it (not done yet).
 
 ---
 
