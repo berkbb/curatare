@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Shortcuts actions (read-only):** **Scan Library Leftovers** (`Kitaplık Kalıntılarını Tara`, `Scanează Reziduurile din Bibliotecă`) runs the Library Leftovers scan with the same protection rules and keep-safe list, optionally for one group (`A`–`E`), and returns the reclaimable size in bytes with a per-group summary; it stops after 5 minutes with a clear message. **Get Storage Summary** (`Depolama Özetini Al`, `Obține Rezumatul Stocării`) returns the startup disk's available space in bytes with available, used and total space. Neither action moves, deletes or trashes anything; cleaning stays in the app with its own confirmations. `Scripts/build_app.sh` now generates `Contents/Resources/Metadata.appintents`.
 
+### Changed
+
+- **Shortcuts actions are left out of ad-hoc signed builds (2026-12-21, the owner's decision):** macOS 27 refuses the action connection of an app whose signature has no Team ID, so the actions were listed in the Shortcuts app and never finished. `Scripts/build_app.sh` now puts the Shortcuts metadata (`Metadata.appintents`) into the bundle only when `SIGN_IDENTITY` names a signing identity, and `Scripts/verify_bundle.sh` fails an ad-hoc bundle that carries it. The action code and its tests stay. `Scripts/build_app.sh` now reads `SIGN_IDENTITY` (default `-`, ad-hoc) for its signatures. Not verified: that a build signed with a Team ID runs the actions.
+
 ## [1.3.1] - 2026-12-10
 
 ### Changed

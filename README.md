@@ -46,7 +46,7 @@ Curatare (Romanian *Curățare* = Cleaning) is a native, high-assurance macOS sy
 - **Running-Process Guard:** Prevents moving data belonging to currently running applications.
 - **Trilingual Localization:** 100% native Turkish (default), English, and Romanian catalogs across all interfaces, notifications, and menus.
 - **Console-Style Log Window:** Real-time log console (⌥⌘L) mirroring events to Apple Unified Logging (`os_log`).
-- **Shortcuts Actions (read-only):** **Scan Library Leftovers** (optionally one group `A`–`E`; returns the reclaimable bytes and a per-group summary) and **Get Storage Summary** (available, used and total space of the startup disk). They never move or delete anything; cleaning stays in the app.
+- **Shortcuts Actions (read-only):** **Scan Library Leftovers** (optionally one group `A`–`E`; returns the reclaimable bytes and a per-group summary) and **Get Storage Summary** (available, used and total space of the startup disk). They never move or delete anything; cleaning stays in the app. **Signed builds only:** macOS runs an app's Shortcuts actions only when the app's signature carries a Team ID (an Apple-issued signing identity). The ad-hoc signed build, the default of `Scripts/build_app.sh`, therefore leaves the actions out and the Shortcuts app does not list them; a build made with `SIGN_IDENTITY` includes them.
 
 ---
 
