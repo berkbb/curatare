@@ -7,6 +7,8 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
 APP_NAME="Curatare"
+# İmza kimliği (varsayılan: "-", ad-hoc). Ör. SIGN_IDENTITY="Developer ID Application: Ad (TAKIM)".
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 BUILD_DIR="$ROOT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 CONTENTS="$APP_BUNDLE/Contents"
@@ -108,20 +110,26 @@ for lproj in "$ROOT_DIR/Resources"/*.lproj; do
   [ -d "$lproj" ] || continue
   cp -R "$lproj" "$RESOURCES_DIR/"
 done
-cp -R "$INTENTS_DIR/Metadata.appintents" "$RESOURCES_DIR/Metadata.appintents"
+# Kestirmeler eylemleri yalnızca Takım Kimliği taşıyan bir imzayla pakete girer: macOS, ad-hoc imzalı uygulamanın eylem
+# bağlantısını reddeder (eylem Kestirmeler'de görünür ama çalışmaz). Ad-hoc derlemede meta veri üretilir, pakete konmaz.
+if [ "$SIGN_IDENTITY" != "-" ]; then
+  cp -R "$INTENTS_DIR/Metadata.appintents" "$RESOURCES_DIR/Metadata.appintents"
+else
+  echo "▸ Kestirmeler eylemleri pakete konmadı: ad-hoc imza (SIGN_IDENTITY ile imzalanınca eklenir)."
+fi
 
 if command -v codesign >/dev/null 2>&1; then
-  echo "▸ Ad-hoc kod imzası uygulanıyor…"
+  if [ "$SIGN_IDENTITY" = "-" ]; then echo "▸ Ad-hoc kod imzası uygulanıyor…"; else echo "▸ İmzalanıyor: $SIGN_IDENTITY"; fi
   for helper in "$RESOURCES_DIR/mole/bin/analyze-go" "$RESOURCES_DIR/mole/bin/status-go"; do
     if [ -f "$helper" ]; then
-      codesign --force --sign - "$helper"
+      codesign --force --sign "$SIGN_IDENTITY" "$helper"
     fi
   done
   # Sıkılaştırılmış çalışma zamanı (hardened runtime): DYLD_INSERT_LIBRARIES ile kod enjeksiyonunu ve imzasız
   # kitaplık yüklemeyi engeller. Uygulama JIT, eklenti yükleme veya süreç içi Apple Events kullanmadığı için
   # hiçbir istisna yetkisi (entitlement) verilmez.
-  codesign --force --options runtime --sign - "$MACOS_DIR/$APP_NAME"
-  codesign --force --options runtime --sign - "$APP_BUNDLE"
+  codesign --force --options runtime --sign "$SIGN_IDENTITY" "$MACOS_DIR/$APP_NAME"
+  codesign --force --options runtime --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 fi
 
 echo "✓ Hazır: $APP_BUNDLE"

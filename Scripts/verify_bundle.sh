@@ -48,6 +48,15 @@ for doc in LICENSE.txt THIRD_PARTY_NOTICES.md Mole-LICENSE.txt AppIcon.icns cura
 done
 ok "Lisanslar, ses efektleri ve simge doğrulandı"
 
+# Kestirmeler eylemleri: macOS, Takım Kimliği olmayan (ad-hoc) imzanın eylem bağlantısını reddeder. Böyle bir pakette meta
+# veri bulunmamalı (eylemler Kestirmeler'de görünür ama çalışmazdı); Takım Kimliği olan pakette bulunmalıdır.
+TEAM_ID="$(codesign -dv "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+if [ -z "$TEAM_ID" ] || [ "$TEAM_ID" = "not set" ]; then
+  [ ! -e "$APP/Contents/Resources/Metadata.appintents" ] || fail "Ad-hoc imzalı pakette Kestirmeler meta verisi var (eylemler görünür ama çalışmaz)"
+else
+  [ -f "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata" ] || fail "Eksik: Contents/Resources/Metadata.appintents (Kestirmeler eylemleri bulamaz)"
+fi
+
 codesign --verify --deep --strict "$APP" || fail "codesign doğrulaması başarısız"
 ok "Kod imzası doğrulandı (codesign --verify --deep --strict)"
 
