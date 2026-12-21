@@ -32,6 +32,34 @@ BUILD_ARGS=(--disable-sandbox -c release --arch arm64)
 swift build "${BUILD_ARGS[@]}" --product "$APP_NAME"
 BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 
+# Kestirmeler (App Intents) meta verisi. Derleyici sabit değerleri (*.swiftconstvalues) üretir; Xcode'un derleme sırasında
+# yaptığı gibi bunlardan Metadata.appintents paketini appintentsmetadataprocessor oluşturur.
+echo "▸ Kestirmeler meta verisi üretiliyor…"
+OBJ_DIR="$ROOT_DIR/.build/out/Intermediates.noindex/$APP_NAME.build/Release/$APP_NAME-p.build/Objects-normal/arm64"
+INTENTS_DIR="$ROOT_DIR/.build/appintents"
+rm -rf "$INTENTS_DIR"
+mkdir -p "$INTENTS_DIR"
+find "$OBJ_DIR" -maxdepth 1 -name "*.swiftconstvalues" > "$INTENTS_DIR/constvalues.txt" 2>/dev/null || true
+if [ ! -s "$INTENTS_DIR/constvalues.txt" ] || [ ! -f "$OBJ_DIR/$APP_NAME.SwiftFileList" ]; then
+  echo "⚠ Sabit değer dosyaları bulunamadı ($OBJ_DIR); Kestirmeler meta verisi üretilemedi." >&2
+  exit 1
+fi
+TOOLCHAIN_DIR="$(dirname "$(dirname "$(dirname "$(xcrun --find swiftc)")")")"
+MIN_MACOS="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$ROOT_DIR/Support/Info.plist")"
+xcrun appintentsmetadataprocessor \
+  --output "$INTENTS_DIR" \
+  --toolchain-dir "$TOOLCHAIN_DIR" \
+  --module-name "$APP_NAME" \
+  --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+  --xcode-version "$(xcodebuild -version | awk '/Build version/ { print $3 }')" \
+  --platform-family macOS \
+  --deployment-target "$MIN_MACOS" \
+  --target-triple "arm64-apple-macos$MIN_MACOS" \
+  --source-file-list "$OBJ_DIR/$APP_NAME.SwiftFileList" \
+  --swift-const-vals-list "$INTENTS_DIR/constvalues.txt" \
+  --force >/dev/null 2>"$INTENTS_DIR/processor.log" || { cat "$INTENTS_DIR/processor.log" >&2; exit 1; }
+[ -d "$INTENTS_DIR/Metadata.appintents" ] || { echo "⚠ Metadata.appintents üretilmedi." >&2; cat "$INTENTS_DIR/processor.log" >&2; exit 1; }
+
 rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
@@ -80,6 +108,7 @@ for lproj in "$ROOT_DIR/Resources"/*.lproj; do
   [ -d "$lproj" ] || continue
   cp -R "$lproj" "$RESOURCES_DIR/"
 done
+cp -R "$INTENTS_DIR/Metadata.appintents" "$RESOURCES_DIR/Metadata.appintents"
 
 if command -v codesign >/dev/null 2>&1; then
   echo "▸ Ad-hoc kod imzası uygulanıyor…"
