@@ -1015,3 +1015,14 @@
 "quitConfirmTitle" = "Quit Curatare?";
 "quitConfirmMessage" = "A scan, cleanup, or restore operation is currently running. Quitting now will stop it.";
 "quitConfirmButton" = "Quit";
+
+"intentScanTitle" = "Scan Library Leftovers";
+"intentScanDescription" = "Scans for Library leftovers the way the Library Leftovers section does and reports what was found and how much space it takes. Nothing is moved or deleted; cleaning stays in Curatare.";
+"intentGroupParameter" = "Group";
+"intentGroupType" = "Leftover Group";
+"intentResultScan" = "%1$@ — found: %2$ld, reclaimable: %3$@";
+"intentErrorScanTimeout" = "The scan did not finish within %ld minutes. Open Curatare to scan without a time limit.";
+"intentStorageTitle" = "Get Storage Summary";
+"intentStorageDescription" = "Reports the free, used and total space of the startup disk.";
+"intentResultStorage" = "Startup disk — available: %1$@, used: %2$@, capacity: %3$@";
+"intentErrorStorageUnavailable" = "The capacity of the startup disk could not be read.";

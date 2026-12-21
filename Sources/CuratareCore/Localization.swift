@@ -404,6 +404,10 @@ public enum LKey: String, CaseIterable, Sendable {
     case errorMoveFailed, errorBatchNotFound, errorHomebrewCommandFailed, errorNotABundle
     // Çıkış koruması
     case quitConfirmTitle, quitConfirmMessage, quitConfirmButton
+    // Kestirmeler eylemleri (App Intents; salt okunur)
+    case intentScanTitle, intentScanDescription, intentGroupParameter, intentGroupType
+    case intentResultScan, intentErrorScanTimeout
+    case intentStorageTitle, intentStorageDescription, intentResultStorage, intentErrorStorageUnavailable
 }
 
 extension StringTable {

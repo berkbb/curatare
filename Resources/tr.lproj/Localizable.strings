@@ -1015,3 +1015,14 @@
 "quitConfirmTitle" = "Curatare'dan çıkılsın mı?";
 "quitConfirmMessage" = "Şu anda bir tarama, temizlik veya geri yükleme işlemi sürüyor. Şimdi çıkarsanız işlem durdurulur.";
 "quitConfirmButton" = "Çık";
+
+"intentScanTitle" = "Kitaplık Kalıntılarını Tara";
+"intentScanDescription" = "Kitaplık Kalıntıları bölümündeki gibi kalıntıları tarar; bulunanları ve kapladıkları alanı bildirir. Hiçbir şey taşınmaz ya da silinmez; temizlik Curatare'da kalır.";
+"intentGroupParameter" = "Grup";
+"intentGroupType" = "Kalıntı Grubu";
+"intentResultScan" = "%1$@ — bulunan: %2$ld, açılabilecek alan: %3$@";
+"intentErrorScanTimeout" = "Tarama %ld dakika içinde bitmedi. Süre sınırı olmadan taramak için Curatare'yi açın.";
+"intentStorageTitle" = "Depolama Özetini Al";
+"intentStorageDescription" = "Başlangıç diskinin boş, kullanılan ve toplam alanını bildirir.";
+"intentResultStorage" = "Başlangıç diski — kullanılabilir: %1$@, kullanılan: %2$@, kapasite: %3$@";
+"intentErrorStorageUnavailable" = "Başlangıç diskinin kapasitesi okunamadı.";

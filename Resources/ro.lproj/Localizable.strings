@@ -1015,3 +1015,14 @@
 "quitConfirmTitle" = "Închideți Curatare?";
 "quitConfirmMessage" = "În acest moment rulează o operație de scanare, curățare sau restaurare. Închiderea acum o va opri.";
 "quitConfirmButton" = "Închide";
+
+"intentScanTitle" = "Scanează Reziduurile din Bibliotecă";
+"intentScanDescription" = "Caută reziduuri în Bibliotecă la fel ca secțiunea Reziduuri Bibliotecă și raportează ce a găsit și cât spațiu ocupă. Nimic nu este mutat sau șters; curățarea rămâne în Curatare.";
+"intentGroupParameter" = "Grupă";
+"intentGroupType" = "Grupă de reziduuri";
+"intentResultScan" = "%1$@ — găsite: %2$ld, spațiu recuperabil: %3$@";
+"intentErrorScanTimeout" = "Scanarea nu s-a încheiat în %ld minute. Deschideți Curatare pentru a scana fără limită de timp.";
+"intentStorageTitle" = "Obține Rezumatul Stocării";
+"intentStorageDescription" = "Raportează spațiul liber, folosit și total al discului de pornire.";
+"intentResultStorage" = "Disc de pornire — disponibil: %1$@, folosit: %2$@, capacitate: %3$@";
+"intentErrorStorageUnavailable" = "Capacitatea discului de pornire nu a putut fi citită.";
